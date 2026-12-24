@@ -1,0 +1,80 @@
+name: Update Python packages
+
+# The daily sync installs the exact versions in uv.lock. Once a month this
+# moves them to the latest releases, and commits the new uv.lock only if the
+# sync still works with them; a failed run commits nothing and
+# GitHub emails you.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 1 * *' # 11:23 Beijing Time on the 1st, well away from both daily syncs
+
+# shares the daily sync's group: both push to main
+concurrency:
+  group: data-sync
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the new uv.lock
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      # `python` in the steps below is the project's environment
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.2 # no floating major tag for this action
+        with:
+          python-version: '3.12' # as in the daily sync
+          activate-environment: true
+
+      - name: Upgrade uv.lock
+        id: upgrade
+        run: |
+          uv lock --upgrade
+          if git diff --quiet -- uv.lock; then
+            echo "already up to date"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --stat -- uv.lock
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the new versions
+        if: steps.upgrade.outputs.changed == 'true'
+        run: uv sync --locked
+
+      # the same checks as CI, so the next push doesn't fail on a new black
+      - name: Lint
+        if: steps.upgrade.outputs.changed == 'true'
+        run: |
+          black . --check
+          ruff check .
+
+      # a real sync, so a stravaweblib or stravalib change shows up here and
+      # not in the nightly run; its data is thrown away
+      - name: Sync from Strava
+        if: steps.upgrade.outputs.changed == 'true'
+        env:
+          STRAVA_JWT: ${{ secrets.STRAVA_JWT }}
+        run: |
+          python sync/strava_web_sync.py "$STRAVA_JWT"
+
+      - name: Commit uv.lock
+        if: steps.upgrade.outputs.changed == 'true'
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          # only the lock file; the synced data is the nightly run's job
+          git add -- uv.lock
+          git commit -m 'Update the Python packages'
+          git reset --hard HEAD
+          git clean -fd
+          git pull --rebase
+          git push

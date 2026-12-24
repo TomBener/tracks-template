@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- the page's background follows the system before the stylesheet
+         arrives; the script below switches it to a manual choice -->
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Pre-paint theme bootstrap. Mirrors resolveTheme() in
+      // src/hooks/useTheme.ts -- keep the key names and the staleness rule in
+      // sync with that file. Without this, a manual choice that disagrees with
+      // the OS only lands once React mounts, so the first paint flashes the
+      // stylesheet's prefers-color-scheme default.
+      (function () {
+        try {
+          // Older builds persisted the resolved theme on every page load, so
+          // this key is not a real user choice. Drop it instead of reading it.
+          localStorage.removeItem('theme');
+
+          const raw = localStorage.getItem('theme-preference');
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (saved.theme !== 'dark' && saved.theme !== 'light') return;
+
+          const system = !window.matchMedia
+            ? 'dark'
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+
+          // The choice was made against a particular OS scheme; once the OS
+          // moves on, it expires and the page follows the system again.
+          if (saved.system === system) {
+            document.documentElement.setAttribute('data-theme', saved.theme);
+            document.querySelector('meta[name="color-scheme"]').content =
+              saved.theme;
+          } else {
+            localStorage.removeItem('theme-preference');
+          }
+        } catch (e) {
+          // blocked storage: the prefers-color-scheme rules in the stylesheet
+          // already show the right thing
+        }
+      })();
+    </script>
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="192x192"
+      href="%BASE_URL%images/favicon.png"
+    />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%images/favicon.svg" />
+    <link rel="apple-touch-icon" href="%BASE_URL%images/apple-touch-icon.png" />
+    <!-- the map's basemap (MAP_TILE_STYLES.mapcn in src/utils/const.ts): its
+         style, then the tiles, glyphs and sprite. The map asks for them only
+         once its code has run; connecting now saves that wait. crossorigin:
+         the map fetches them with CORS. -->
+    <link rel="preconnect" href="https://basemaps.cartocdn.com" crossorigin />
+    <link
+      rel="preconnect"
+      href="https://tiles.basemaps.cartocdn.com"
+      crossorigin
+    />
+    <!-- and the boundary tiles' (src/static/boundaries/tiles.json), which
+         the map asks for only once the basemap's style is in -->
+    <link rel="preconnect" href="https://boundaries.example.com" crossorigin />
+    <!-- and Mapbox's, when the satellite imagery is picked (map-satellite in
+         src/components/ActivityMap/basemap.ts): over it the map shows
+         nothing of the basemap until the first images have come -->
+    <script>
+      try {
+        if (localStorage.getItem('map-satellite') === 'on') {
+          const link = document.createElement('link');
+          link.rel = 'preconnect';
+          link.href = 'https://api.mapbox.com';
+          link.crossOrigin = '';
+          document.head.appendChild(link);
+        }
+      } catch (e) {
+        // blocked storage: no imagery remembered
+      }
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- for me and friends: keep it out of search results -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="description" content="Rides, hikes and runs, and journeys between cities, on a map" />
+    <title>轨迹</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- the spinner while the app's code loads: see .page-loading in
+         src/styles/index.css; #root stays empty (no whitespace) until then -->
+    <div class="page-loading" aria-hidden="true"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

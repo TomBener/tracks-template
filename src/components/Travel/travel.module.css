@@ -1,0 +1,89 @@
+/* The travel page (src/pages/travel.tsx) is laid out as the map page is,
+   with its classes; these are its own pieces: the card beside the pointer
+   on the map, a place's list of journeys, and the modes' colour swatches. */
+
+/* the card beside the pointer over a line or a place, as on the map page */
+.tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: 260px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
+  pointer-events: none;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.tipTitle {
+  font-weight: 600;
+}
+
+.tipMeta {
+  color: var(--color-text-muted);
+}
+
+/* a place's journeys, to open one */
+.placePopup :global(.mapboxgl-popup-content) {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--glass-shadow);
+  font: 13px/1.5 var(--font-sans);
+}
+
+.placePopup :global(.mapboxgl-popup-tip) {
+  display: none;
+}
+
+.pop {
+  /* a place with many journeys scrolls instead of running off a small map */
+  max-height: min(260px, 30dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* room for the buttons' wider hover background inside the scroll box */
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+
+.pop b {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.pop button {
+  display: block;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pop button span {
+  margin-right: 6px;
+  color: var(--color-text-muted);
+}
+
+/* hover only where the pointer can hover: after a tap it would stay on */
+@media (hover: hover) {
+  .pop button:hover {
+    background: color-mix(in srgb, var(--color-text) 6%, transparent);
+  }
+}
+
+/* Windows contrast themes: the swatches keep their modes' colours, which
+   are the lines' on the map (and the only key to them) */
+@media (forced-colors: active) {
+  .swatch {
+    forced-color-adjust: none;
+  }
+}

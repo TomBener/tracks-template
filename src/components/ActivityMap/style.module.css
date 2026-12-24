@@ -1,0 +1,485 @@
+/* The map fills #map-container. On a wide screen that is the whole window,
+   and the panel floats over the map's left side: --map-left (set by the
+   page) is where the part that shows begins, and what lies over the map
+   starts there. In full screen the map is alone, on the page's background:
+   with the basemap hidden its canvas is clear. */
+.mapRoot {
+  position: relative;
+  height: 100%;
+}
+
+.mapRoot:fullscreen {
+  background: var(--color-bg);
+}
+
+/* What lies over the map is glass (.glass in index.css), under a lighter
+   shadow than the panel's. */
+.activityTitle,
+.toolbar,
+.metricPanel,
+.flightBar {
+  --glass-shadow:
+    0 8px 24px -10px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.16);
+}
+
+/* the map's caption: what is on the map, and the way back from one
+   activity or day to all of them */
+.activityTitle {
+  position: absolute;
+  top: 12px;
+  left: calc(var(--map-left, 0px) + 12px);
+  /* clear of the buttons on the right */
+  max-width: calc(100% - var(--map-left, 0px) - 84px);
+  min-height: 36px;
+  padding: 0 0.875rem;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  /* back in after the opening */
+  transition: opacity 0.5s ease;
+}
+
+/* a long activity name ends in an ellipsis; the whole name is in the
+   panel. (A fade mask here also cut the panel's shadow off.) */
+.activityTitleText {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* back to the whole selection; a larger target than it looks */
+.activityTitleClear {
+  flex-shrink: 0;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  margin-right: -0.625rem;
+  padding: 0 0.625rem;
+  color: var(--color-text-muted);
+  transition: color 0.15s ease;
+}
+
+.activityTitleClear svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+
+.activityTitleClear:hover {
+  color: var(--color-accent-ink);
+}
+
+/* The map's buttons, one under the other in a strip down its right edge;
+   the zoom buttons in a strip of their own at its foot, above the
+   attribution. */
+.toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  transition: opacity 0.5s ease;
+}
+
+.toolbar.zoom {
+  top: auto;
+  bottom: 34px;
+}
+
+.toolbar button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.toolbar button + button {
+  border-top: 1px solid var(--glass-border);
+}
+
+.toolbar button:hover {
+  background-color: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.toolbar button.on {
+  color: var(--color-accent-ink);
+}
+
+/* forced colours take the accent away: the system's highlight instead, as
+   for the pressed buttons (index.css) */
+@media (forced-colors: active) {
+  .toolbar button.on {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+
+.toolbar button:focus-visible {
+  outline-offset: -2px;
+}
+
+.toolbar svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* a finger needs a larger target */
+.touch .toolbar button {
+  width: 40px;
+  height: 40px;
+}
+
+@media only screen and (max-width: 768px) {
+  .activityTitle {
+    font-size: 0.75rem;
+  }
+}
+
+/* what an open route is coloured by, under the caption: the choices, the
+   colour scale, and its two ends */
+.metricPanel {
+  position: absolute;
+  top: 56px;
+  left: calc(var(--map-left, 0px) + 12px);
+  /* as wide as its choices need: four of them in English run past 220px */
+  width: max-content;
+  min-width: 220px;
+  max-width: calc(100% - var(--map-left, 0px) - 84px);
+  padding: 0.4rem 0.5rem 0.4rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  color: var(--color-text);
+}
+
+.metricTabs {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background-color: color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.metricTabs button {
+  flex: 1 0 auto;
+  padding: 0.2rem 0.45rem;
+  border-radius: 5px;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.metricTabs button:hover {
+  color: var(--color-text);
+}
+
+.metricTabs button[aria-pressed='true'] {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
+.metricTabs button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.metricRamp {
+  height: 6px;
+  margin: 0.45rem 0.15rem 0;
+  border-radius: 3px;
+}
+
+.metricScale {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.2rem 0.15rem 0;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+@media only screen and (max-width: 768px) {
+  .metricPanel {
+    min-width: 196px;
+    font-size: 0.6875rem;
+  }
+}
+
+/* the card beside the mouse over routes; placed by its transform */
+.tooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  max-width: 240px;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.22);
+  pointer-events: none;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-text);
+}
+
+.tooltipTitle {
+  font-weight: 600;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tooltipMeta {
+  margin-top: 1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+/* the flight's buttons over the map when it is full screen (the list,
+   with the chart that has them, hidden): at its foot, clear of the logo */
+.flightBar {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--map-left, 0px) + 12px);
+  /* clear of the zoom buttons on the right */
+  right: 60px;
+  max-width: 40rem;
+  bottom: 36px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.3rem 0.75rem 0.3rem 0.3rem;
+  border-radius: 1.2rem;
+}
+
+/* how far along: as wide as the bar leaves it */
+.flightTrack {
+  flex: 1 1 6rem;
+  min-width: 6rem;
+  height: 1.75rem;
+  border-radius: 6px;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+/* the readings beside the bar where it has room, under it on the right
+   where it hasn't (a phone): of a set width, not their own length, so they
+   don't jump from line to line as they change */
+.flightReading {
+  flex: 0 0 15rem;
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  padding-left: 0.3rem;
+  color: var(--color-text);
+  font-size: 0.75rem;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the flight along the route: play or pause, and its speed */
+.flightPlay {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  color: #ffffff;
+}
+
+.flightPlay svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentColor;
+}
+
+.flightSpeed {
+  flex: none;
+  min-width: 1.75rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  color: var(--color-text);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.flightPlay:focus-visible,
+.flightSpeed:focus-visible,
+.flightTrack:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* a finger's reach round them, 44px tall, without making them bigger */
+@media (pointer: coarse) {
+  .flightPlay,
+  .flightSpeed {
+    position: relative;
+  }
+
+  .flightPlay::after,
+  .flightSpeed::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+  }
+
+  .flightSpeed::after {
+    inset: -12px -4px;
+  }
+}
+
+/* the highest point on the 3D map: a triangle with its height */
+.summit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.summit span {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--color-surface) 85%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.summit svg {
+  width: 12px;
+  height: 10px;
+  fill: var(--color-text);
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+
+.mapErrorNotification {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #ff4444;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 1000;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.mapErrorNotification button {
+  background: white;
+  color: #ff4444;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: opacity 0.2s;
+}
+
+.mapErrorNotification button:hover {
+  opacity: 0.8;
+}
+
+.mobileFullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  /* match the page so Safari's status/tool bars don't turn black */
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+/* the map's box, under the panel on a wide screen, comes over it as well:
+   the map's own place in it is only above what else is in the box */
+:global(#map-container):has(> .mobileFullscreen) {
+  z-index: 9999;
+}
+
+/* mapbox's own marks along the foot of the map: its logo, where the part
+   of the map that shows begins, and the attribution, as quiet text */
+:global(.mapboxgl-map .mapboxgl-ctrl-bottom-left) {
+  left: var(--map-left, 0px);
+}
+
+:global(.mapboxgl-map a.mapboxgl-ctrl-logo) {
+  opacity: 0.75;
+}
+
+:global(.mapboxgl-map .mapboxgl-ctrl.mapboxgl-ctrl-attrib) {
+  margin: 0 6px 4px 0;
+  background-color: transparent;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--color-text-muted);
+}
+
+:global(.mapboxgl-map .mapboxgl-ctrl-attrib.mapboxgl-compact) {
+  margin: 0 10px 10px 0;
+  background-color: color-mix(in srgb, var(--color-surface) 70%, transparent);
+}
+
+:global(.mapboxgl-map .mapboxgl-ctrl-attrib a) {
+  color: var(--color-text-muted);
+}
+
+/* on the imagery, dark in both themes (the compact one has a ground of
+   its own) */
+.onImagery :global(.mapboxgl-ctrl.mapboxgl-ctrl-attrib:not(.mapboxgl-compact)),
+.onImagery :global(.mapboxgl-ctrl-attrib:not(.mapboxgl-compact) a) {
+  color: rgb(255 255 255 / 0.7);
+  text-shadow: 0 0 2px rgb(0 0 0 / 0.6);
+}
+
+/* the compact attribution's button is a dark-on-white image; flip it on
+   the dark theme, under the same conditions as the dark tokens in
+   index.css */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :global(.mapboxgl-ctrl-attrib-button) {
+    filter: invert(0.9);
+  }
+}
+
+:root[data-theme='dark'] :global(.mapboxgl-ctrl-attrib-button) {
+  filter: invert(0.9);
+}

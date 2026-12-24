@@ -1,0 +1,21 @@
+{
+  "name": "tracks-boundaries",
+  "private": true,
+  "type": "module",
+  "description": "Serves the vector tiles of China's boundaries from R2",
+  "scripts": {
+    "deploy": "cf deploy"
+  },
+  "dependencies": {
+    "pmtiles": "^4.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261125.1",
+    "cf": "^1.0.0-rc.6",
+    "wrangler": "^4.168.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261123.1": true,
+    "esbuild@0.28.2": true
+  }
+}

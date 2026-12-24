@@ -1,0 +1,32 @@
+# Project dependencies
+.yarn
+.cache
+*.pyc
+node_modules
+yarn-error.log
+
+# Build directory
+/build
+/dist
+.DS_Store
+.sass-cache/
+_posts/
+_site/
+
+.mypy_cache
+
+/.vscode
+.idea
+
+.venv/
+
+route.png
+route.svg
+
+.env
+
+# scripts/boundaries/fetch.sh and build.mjs work here
+/.boundaries
+# what cf builds and keeps for the boundary tiles' Worker
+/workers/boundaries/.cloudflare
+/workers/boundaries/.wrangler

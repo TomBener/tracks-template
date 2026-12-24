@@ -1,0 +1,4 @@
+overrides:
+  '@types/node': '^24.2.1'
+allowBuilds:
+  esbuild: true

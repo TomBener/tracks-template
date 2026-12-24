@@ -1,0 +1,14 @@
+# This site is for me and friends, not for search results.
+# Search engines may still fetch the pages so they see the noindex every
+# response carries (a page they may not fetch can still be listed from a
+# link elsewhere); every other crawler, AI ones included, is asked to stay
+# away.
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: DuckDuckBot
+User-agent: Baiduspider
+User-agent: YandexBot
+Allow: /
+
+User-agent: *
+Disallow: /

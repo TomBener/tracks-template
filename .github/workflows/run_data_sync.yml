@@ -1,0 +1,103 @@
+name: Data Sync
+
+on:
+  workflow_dispatch:
+    inputs:
+      bikes:
+        description: Only refresh the bike picked on Strava for every activity
+        type: boolean
+        default: false
+  # GitHub starts scheduled runs late: often by 1-5 hours, 8 at worst (late 2026)
+  schedule:
+    - cron: '17 16 * * *'  # 00:17 Beijing Time (UTC+8): the whole day
+    - cron: '17 9 * * *'   # 17:17 Beijing Time: afternoon activities by the evening
+  push:
+    branches:
+      - main
+    paths:
+      - sync/strava_sync.py
+      - sync/strava_web_sync.py
+      - sync/config.py
+      - sync/generator/**
+      - sync/gpxtrackposter/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/run_data_sync.yml
+
+# cron, push and manual runs all commit and push; never run two at once, and
+# never cancel one halfway through its push
+concurrency:
+  group: data-sync
+  cancel-in-progress: false
+
+env:
+  # strava_web reads the Strava website with the STRAVA_JWT cookie; strava uses
+  # the API, which needs a paid subscription since 2026-06-30
+  SYNC_SOURCE: strava_web
+
+  # IGNORE_BEFORE_SAVING: True # if you want to ignore some data before saving, set this to True
+  IGNORE_START_END_RANGE: 0 # Unit meter
+  # Dont making this huge, just picking points you needing. https://developers.google.com/maps/documentation/utilities/polylineutility using this tool to making your polyline
+  IGNORE_POLYLINE: ""
+  IGNORE_RANGE: 0 # Unit meter
+
+jobs:
+  sync:
+    name: Sync
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the synced data back to the repo
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      # `python` in the steps below is the project's environment
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.3.2 # no floating major tag for this action
+        with:
+          python-version: '3.12' # pyproject.toml requires >=3.12
+          activate-environment: true
+
+      - name: Install dependencies
+        run: uv sync --locked --no-dev
+
+      - name: Run sync Strava script
+        if: env.SYNC_SOURCE == 'strava'
+        env:
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_CLIENT_REFRESH_TOKEN: ${{ secrets.STRAVA_CLIENT_REFRESH_TOKEN }}
+        run: |
+          python sync/strava_sync.py "$STRAVA_CLIENT_ID" "$STRAVA_CLIENT_SECRET" "$STRAVA_CLIENT_REFRESH_TOKEN"
+        # If you only want to sync 'type running' add args --only-run, default script is to sync all data (rides and runs).
+
+      # the strava API needs a paid subscription since 2026-06-30; this reads the
+      # website with the strava_remember_token cookie, which lasts ~30 days
+      - name: Run sync Strava web script
+        if: env.SYNC_SOURCE == 'strava_web'
+        env:
+          STRAVA_JWT: ${{ secrets.STRAVA_JWT }}
+          BIKES: ${{ inputs.bikes }}
+        run: |
+          if [ "$BIKES" = true ]; then set -- --bikes; fi
+          python sync/strava_web_sync.py "$STRAVA_JWT" "$@"
+
+      - name: Push new activities
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          # stage only what the sync writes, not whatever else is in the tree;
+          # a night without new activities writes no streams, and git add
+          # fails on a path that doesn't exist
+          mkdir -p public/streams
+          git add -- sync/data.db src/static/activities.json public/streams
+          if git diff --cached --quiet; then
+            echo 'nothing to commit'
+            exit 0
+          fi
+          git commit -m 'Add new activities'
+          # a failed push must fail the run, or it shows green with nothing synced
+          git push

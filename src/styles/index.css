@@ -1,0 +1,503 @@
+/* Archivo is bundled (@fontsource-variable/archivo, imported in main.tsx),
+   so no third-party font origin is needed: Google Fonts is often out of
+   reach from China */
+@import 'tailwindcss';
+
+/*
+ * Design tokens
+ *
+ * Every colour on the site resolves to one of the semantic tokens below.
+ * The theme blocks only redefine the raw palette.
+ *
+ *   --color-bg          page background
+ *   --color-surface     panels, cards, map controls
+ *   --color-surface-2   nested / raised surfaces, empty heatmap cells
+ *   --color-border      hairlines
+ *   --color-text        body copy and figures
+ *   --color-text-muted  labels, dates, secondary copy
+ *   --color-accent      the single brand colour, in graphics: the activity
+ *                       heatmap, charts and the selected route
+ *   --color-accent-ink  the brand colour in text, and in fills and borders
+ *                       around text (active states, links); darker than the
+ *                       accent on the light theme, so it reads at 4.5:1
+ *   --color-accent-strong  hover on accent-ink
+ *   --color-accent-soft translucent accent for hover / selected backgrounds
+ *   --color-fog         the Fog of World footprint's lines: violet, apart
+ *                       from the regions lit in the accent, the modes'
+ *                       colours of the journeys drawn over it and the
+ *                       map's water
+ *   --glass, --glass-border, --glass-shadow
+ *                       what floats over the map (the panel, the map's
+ *                       caption and buttons): the page's background, seen
+ *                       through, over a blur of the map (.glass)
+ *   --panel-w           the width of the panel that floats over the map
+ *   --color-mode-*      the travel page's six ways of getting about (plane,
+ *                       train, road, ferry, bike, walk): the dataviz reference
+ *                       palette, checked for colour-blind separation in
+ *                       both themes; walk, the one with no vehicle, is a
+ *                       neutral grey, apart from the five hues for normal
+ *                       vision (it nears bike for deutans: its legend row
+ *                       and the leg's mode, written, tell them apart); its
+ *                       map and panel read them
+ *
+ * Tailwind's brand utilities (text-brand, bg-brand ...) are accent-ink.
+ * The map reads --color-bg and --color-surface (route casing, 3D fog), and
+ * MAIN_COLOR / MAIN_COLOR_LIGHT in src/utils/const.ts mirror the accent.
+ */
+
+:root {
+  /* dark palette is the default, matching the theme hook */
+  --color-bg: #0a0c10;
+  --color-surface: #12151b;
+  --color-surface-2: #1b1f27;
+  --color-border: #242934;
+  --color-text: #edf0f5;
+  --color-text-muted: #8d95a5;
+  --color-accent: #ff7a3d;
+  --color-accent-ink: #ff7a3d;
+  --color-accent-strong: #ffa070;
+  --color-accent-soft: rgb(255 122 61 / 0.14);
+  --color-fog: #a78bfa;
+  --glass: rgb(10 12 16 / 0.78);
+  --glass-border: rgb(237 240 245 / 0.09);
+  --glass-shadow:
+    0 24px 60px -18px rgb(0 0 0 / 0.6), 0 2px 10px rgb(0 0 0 / 0.28);
+
+  --color-mode-plane: #3987e5;
+  --color-mode-train: #d95926;
+  --color-mode-road: #199e70;
+  --color-mode-ferry: #c98500;
+  --color-mode-bike: #d064be;
+  --color-mode-walk: #9aa2b1;
+
+  --panel-w: 440px;
+
+  --font-sans:
+    'Archivo Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    ui-sans-serif, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --color-bg: #f6f5f1;
+    --color-surface: #ffffff;
+    --color-surface-2: #eeece6;
+    --color-border: #e3e0d8;
+    --color-text: #14161b;
+    --color-text-muted: #636975;
+    --color-accent: #e8590c;
+    --color-accent-ink: #b93d0b;
+    --color-accent-strong: #9a3412;
+    --color-accent-soft: rgb(232 89 12 / 0.1);
+    --color-fog: #7c3aed;
+    --glass: rgb(250 249 246 / 0.8);
+    --glass-border: rgb(20 22 27 / 0.09);
+    --glass-shadow:
+      0 24px 60px -20px rgb(45 35 15 / 0.28), 0 2px 8px rgb(45 35 15 / 0.08);
+    --color-mode-plane: #2a78d6;
+    --color-mode-train: #9d0715;
+    --color-mode-road: #009764;
+    --color-mode-ferry: #c26904;
+    --color-mode-bike: #b03a9e;
+    --color-mode-walk: #7c8494;
+  }
+}
+
+[data-theme='light'] {
+  --color-bg: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-surface-2: #eeece6;
+  --color-border: #e3e0d8;
+  --color-text: #14161b;
+  --color-text-muted: #636975;
+  --color-accent: #e8590c;
+  --color-accent-ink: #b93d0b;
+  --color-accent-strong: #9a3412;
+  --color-accent-soft: rgb(232 89 12 / 0.1);
+  --color-fog: #7c3aed;
+  --glass: rgb(250 249 246 / 0.8);
+  --glass-border: rgb(20 22 27 / 0.09);
+  --glass-shadow:
+    0 24px 60px -20px rgb(45 35 15 / 0.28), 0 2px 8px rgb(45 35 15 / 0.08);
+  --color-mode-plane: #2a78d6;
+  --color-mode-train: #9d0715;
+  --color-mode-road: #009764;
+  --color-mode-ferry: #c26904;
+  --color-mode-bike: #b03a9e;
+  --color-mode-walk: #7c8494;
+}
+
+[data-theme='dark'] {
+  --color-bg: #0a0c10;
+  --color-surface: #12151b;
+  --color-surface-2: #1b1f27;
+  --color-border: #242934;
+  --color-text: #edf0f5;
+  --color-text-muted: #8d95a5;
+  --color-accent: #ff7a3d;
+  --color-accent-ink: #ff7a3d;
+  --color-accent-strong: #ffa070;
+  --color-accent-soft: rgb(255 122 61 / 0.14);
+  --color-fog: #a78bfa;
+  --glass: rgb(10 12 16 / 0.78);
+  --glass-border: rgb(237 240 245 / 0.09);
+  --glass-shadow:
+    0 24px 60px -18px rgb(0 0 0 / 0.6), 0 2px 10px rgb(0 0 0 / 0.28);
+  --color-mode-plane: #3987e5;
+  --color-mode-train: #d95926;
+  --color-mode-road: #199e70;
+  --color-mode-ferry: #c98500;
+  --color-mode-bike: #d064be;
+  --color-mode-walk: #9aa2b1;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --panel-w: 480px;
+  }
+}
+
+/* Tailwind utilities for the semantic tokens: bg-page, bg-card, text-ink,
+   text-muted, text-brand, border-line, bg-brand-soft ... */
+@theme inline {
+  --color-page: var(--color-bg);
+  --color-card: var(--color-surface);
+  --color-card-2: var(--color-surface-2);
+  --color-line: var(--color-border);
+  --color-ink: var(--color-text);
+  --color-muted: var(--color-text-muted);
+  --color-brand: var(--color-accent-ink);
+  --color-brand-strong: var(--color-accent-strong);
+  --color-brand-soft: var(--color-accent-soft);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  html[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: light) {
+    html:not([data-theme='dark']) {
+      color-scheme: light;
+    }
+  }
+
+  html,
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+  }
+
+  body {
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Forced colours (Windows contrast themes) drop backgrounds and shadows,
+   the only mark of a pressed button (a year, a sort) and of the page the
+   header is on: draw them in the system's highlight colours instead.
+   !important: a component's own rule for its pressed state (a CSS module)
+   is more specific. */
+@media (forced-colors: active) {
+  [aria-pressed='true'],
+  [aria-current='page'] {
+    forced-color-adjust: none;
+    background-color: Highlight !important;
+    color: HighlightText !important;
+  }
+}
+
+/* What floats over the map: the page's background, seen through, over a
+   blur of the map, with a hairline and a soft shadow. */
+.glass {
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: var(--glass-shadow);
+}
+
+/* A bar that sticks to the top of the panel while its rows scroll under
+   it (the year tabs, a month's header): on the page's background on a
+   phone; on the glass panel it darkens what is under it a little more. */
+.panel-bar {
+  background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* for a visitor who asks for less transparency: solid sheets, no blur */
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .panel-bar {
+    background: var(--color-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* The header on the map page, on a wide screen: the top row of the panel
+   that floats over the map, on the panel's glass and inside its hairline,
+   shaded like the year tabs under it. */
+@media (min-width: 1024px) {
+  .site-header-floating {
+    position: absolute;
+    top: 13px;
+    left: 13px;
+    z-index: 40;
+    width: calc(var(--panel-w) - 2px);
+    height: 55px;
+    border-color: transparent;
+    border-radius: 19px 19px 0 0;
+    background: color-mix(in srgb, var(--color-bg) 88%, transparent);
+  }
+}
+
+/* numbers that line up in columns; big standalone figures keep the font's
+   proportional digits */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* small uppercase section labels */
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* thin scrollbars on the panels that scroll on their own */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+/* An opened activity's numbers unfold under its row, and fold away when it
+   is closed. The grid row animates between 0fr and the height of what is
+   inside, which keeps growing if the charts arrive halfway. */
+.unfold,
+.fold {
+  display: grid;
+}
+
+.unfold > *,
+.fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.unfold {
+  grid-template-rows: 1fr;
+  animation: unfold 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.unfold > * {
+  animation: unfold-content 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  animation: fold 200ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes unfold-content {
+  from {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes fold {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+/* a chart that arrives after its row has opened */
+.fade-in {
+  animation: fade-in 200ms ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The spinner shown while a page's code loads. It sits in index.html,
+   outside #root, so it shows from the first paint until the app starts,
+   and stays on, without starting over, while the first page's code loads;
+   a page opened later shows it again with [data-page-loading] (main.tsx).
+   It fades in after 0.2 s, so a page that comes at once doesn't flash it. */
+.page-loading {
+  display: none;
+  position: fixed;
+  /* the room under the header (h-14) */
+  inset: 3.5rem 0 0;
+  place-items: center;
+  pointer-events: none;
+  animation: fade-in 200ms ease-out 200ms both;
+}
+
+body:has(#root:empty, [data-page-loading]) .page-loading {
+  display: grid;
+}
+
+.page-loading::after {
+  content: '';
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2.5px solid var(--color-border);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  animation: page-loading-spin 0.8s linear infinite;
+}
+
+@keyframes page-loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* a year's routes loading: a bar sweeps along the foot of the year tabs */
+.loading-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  overflow: hidden;
+}
+
+.loading-bar::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 30%;
+  background: var(--color-accent);
+  animation: loading-bar-sweep 1s ease-in-out infinite;
+}
+
+@keyframes loading-bar-sweep {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+/* a chart's place while its data loads: a soft sheen sweeps across */
+.skeleton {
+  background: linear-gradient(
+      90deg,
+      transparent 30%,
+      color-mix(in srgb, var(--color-text) 6%, transparent) 50%,
+      transparent 70%
+    )
+    var(--color-surface-2);
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-sweep {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+/* The pages cross-fade (react-router's viewTransition on the header's
+   links), the header with them: it is a bar across the summary page and
+   the top of the floating panel on the map page. A theme switch spreads
+   out in a circle instead (Header), with no fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+:root[data-theme-switch]::view-transition-old(root),
+:root[data-theme-switch]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .unfold,
+  .unfold > *,
+  .fold,
+  .fade-in,
+  .page-loading {
+    animation-duration: 1ms;
+  }
+
+  /* a still ring */
+  .page-loading::after {
+    animation: none;
+  }
+
+  /* a still bar, across the tabs */
+  .loading-bar::after {
+    animation: none;
+    left: 0;
+    width: 100%;
+  }
+}
+
+/* The share image's dialog (Panel/ShareImage.tsx): the page behind it
+   doesn't scroll, over the backdrop or past the dialog's own end. */
+dialog.share-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.share-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(0 0 0 / 0.55);
+}

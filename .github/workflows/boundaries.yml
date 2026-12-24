@@ -1,0 +1,112 @@
+name: China's boundaries
+
+# Builds the vector tiles of the boundaries again from the month's
+# OpenStreetMap data (scripts/boundaries/): China's provinces and cities,
+# and the world's borders and the countries the maps light, as Overture
+# gives them, so that they keep meeting the basemap's roads and coasts,
+# which Carto draws from OpenStreetMap too. A build much unlike the last
+# stops before anything is uploaded (check.mjs); after a look at its
+# differences, run this by hand with "accept" to publish it anyway. One
+# whose lit edges and borders part (scan.py), or a basemap style with a
+# line of its own by a border (basemap.test.ts), stops whatever the
+# "accept".
+on:
+  schedule:
+    - cron: '23 3 3 * *' # the 3rd of each month, 11:23 Beijing Time
+  workflow_dispatch:
+    inputs:
+      accept:
+        description: Publish a build that check.mjs stopped
+        type: boolean
+        default: false
+
+concurrency:
+  group: boundaries
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the site's new boundaries back to the repo
+
+    steps:
+      # the scripts' working folder, about 3 GB (the runner context isn't
+      # available in a job's env)
+      - name: Working folder
+        run: echo "BOUNDARIES_WORK=$RUNNER_TEMP/boundaries" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Enable corepack
+        run: npm install -g corepack@latest && corepack enable pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.2 # no floating major tag for this action
+
+      - name: Install osmium and tippecanoe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y osmium-tool libsqlite3-dev zlib1g-dev
+          git clone --depth 1 --branch 2.79.0 https://github.com/felt/tippecanoe.git "$RUNNER_TEMP/tippecanoe"
+          make -C "$RUNNER_TEMP/tippecanoe" -j"$(nproc)"
+          sudo make -C "$RUNNER_TEMP/tippecanoe" install
+
+      - name: Fetch OpenStreetMap, DataV and Overture
+        run: scripts/boundaries/fetch.sh
+
+      - name: Build
+        # build.mjs: about 4.5 GB at its peak, more than Node's default heap
+        # on the runner (2 GB); world.py: the borders abroad, beside China's
+        run: |
+          node --max-old-space-size=5120 scripts/boundaries/build.mjs
+          uv run --script scripts/boundaries/world.py build
+
+      - name: Check against the last build
+        env:
+          ACCEPT: ${{ inputs.accept && 'true' || 'false' }}
+        run: node scripts/boundaries/check.mjs
+
+      - name: Cut the tiles
+        run: scripts/boundaries/tiles.sh
+
+      - name: Scan, upload, and point the site at them
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 takes uploads without the CLI's newer default checksums
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: scripts/boundaries/publish.sh
+
+      # every place in China still in a province, the countries lit, and
+      # Carto's styles as they are now
+      - name: Test
+        env:
+          CARTO_STYLES: 1
+        run: pnpm run test
+
+      - name: Push
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add -- src/static/boundaries scripts/boundaries/report.json
+          if git diff --cached --quiet; then
+            echo 'nothing to commit'
+            exit 0
+          fi
+          git commit -m "Update China's boundaries to OpenStreetMap of $(cat "$BOUNDARIES_WORK/osm/date.txt")"
+          # the data sync may have pushed in the meantime
+          git pull --rebase
+          git push
