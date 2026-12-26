@@ -15,12 +15,15 @@
 // Nothing here reads files or compresses: vite.config.ts hands in the bytes
 // and the zlib functions (node:zlib), so the module runs in tests as is.
 
-/** The day of the last journey the footprint shows (its files keep no
- * dates): the tab draws the journeys up to it over the footprint. Set it
- * to the day your footprint ends. */
-export const FOG_UNTIL = '2019-12-31';
+import { FOG_UNTIL } from '../static/site.ts';
 
-// FOG_UNTIL as the page writes it: 2019 年 12 月 31 日, 31 Dec 2019
+// The day of the last journey the footprint shows (its files keep no
+// dates), one of the site's settings: the tab draws the journeys up to it
+// over the footprint.
+export { FOG_UNTIL };
+
+// FOG_UNTIL as the page writes it: 2019 年 12 月 31 日, 31 Dec 2019; the
+// page adds 前后, about, the footprint having no dates of its own
 const [untilY, untilM, untilD] = FOG_UNTIL.split('-').map(Number);
 export const FOG_UNTIL_ZH = `${untilY} 年 ${untilM} 月 ${untilD} 日`;
 export const FOG_UNTIL_EN = new Date(

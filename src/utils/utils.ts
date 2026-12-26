@@ -1,7 +1,7 @@
 import * as mapboxPolyline from '@mapbox/polyline';
 import gcoord from 'gcoord';
 import { WebMercatorViewport } from '@math.gl/web-mercator';
-import { chinaCities, COUNTRY_STANDARDIZATION } from '@/static/city';
+import { chinaCities, COUNTRY_STANDARDIZATION } from '@/utils/city';
 import { cityName } from '@/utils/cityName';
 import {
   MUNICIPALITY_CITIES_ARR,
@@ -11,6 +11,7 @@ import {
   VIRTUAL_RIDE_COLOR,
   EBIKE_RIDE_COLOR,
   HIKE_COLOR,
+  WALK_COLOR,
   SWIM_COLOR,
   ROWING_COLOR,
   ROAD_TRIP_COLOR,
@@ -365,6 +366,8 @@ const titleForType = (type: string): string => {
       return SPORT_TITLES.EBIKE_RIDE_TITLE;
     case 'VirtualRide':
       return SPORT_TITLES.VIRTUAL_RIDE_TITLE;
+    case 'Walk':
+      return SPORT_TITLES.WALK_TITLE;
     case 'Hike':
       return SPORT_TITLES.HIKE_TITLE;
     case 'Rowing':
@@ -422,6 +425,7 @@ const COUNTABLE_TYPES = new Set([
   'EBikeRide',
   'Indoor Ride',
   'VirtualRide',
+  'Walk',
   'Hike',
   'Swim',
   'Workout',
@@ -506,6 +510,8 @@ const colorFromType = (type: string): string => {
       return getRuntimeSingleColor(EBIKE_RIDE_COLOR);
     case 'VirtualRide':
       return getRuntimeSingleColor(VIRTUAL_RIDE_COLOR);
+    case 'Walk':
+      return getRuntimeSingleColor(WALK_COLOR);
     case 'Hike':
       return getRuntimeSingleColor(HIKE_COLOR);
     case 'Rowing':
@@ -568,9 +574,9 @@ const distanceKm = ([lon1, lat1]: Coordinate, [lon2, lat2]: Coordinate) => {
  * The start with the most starts within HOME_RADIUS_KM (itself included),
  * the first of them on a tie. Every pair is measured once, starts in the
  * same place once with their count, and only pairs near enough north to
- * south: all years together have some 1,700 starts, most of them in one
- * band of latitude (杭州's and 成都's), and a loop over every pair held up
- * the page each time 全部 was picked.
+ * south: all years together may have thousands of starts, most of them in
+ * one band of latitude, and a loop over every pair held up the page each
+ * time 全部 was picked.
  */
 export const densestStart = (starts: Coordinate[]): Coordinate => {
   const index = new Map<string, number>();
@@ -771,7 +777,7 @@ const getBoundsForGeoData = (
     { padding: fitPadding(size, routes.length === 1) }
   );
   // several routes: stop at neighbourhood level so there's context around a
-  // tight cluster (e.g. walks around one campus); one route may go closer.
+  // tight cluster (e.g. walks around one park); one route may go closer.
   // North up: a flight along a route leaves the map turned its way.
   return {
     longitude,

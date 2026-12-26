@@ -9,7 +9,6 @@ SQL_FILE = os.path.join(parent, "sync", "data.db")
 JSON_FILE = os.path.join(parent, "src", "static", "activities.json")
 # one thinned copy of each activity's streams, fetched by the site on demand
 STREAMS_DIR = os.path.join(parent, "public", "streams")
-SYNCED_FILE = os.path.join(parent, "imported.json")
 
 start_point = namedtuple("start_point", "lat lon")
 activity_map = namedtuple("polyline", "summary_polyline")
@@ -39,9 +38,11 @@ TYPE_DICT = {
     "treadmill_running": "Treadmill Run",
     "indoor_running": "Treadmill Run",
     "Treadmill Run": "Treadmill Run",
-    "walking": "Hike",
+    # a walk and a hike are two types, as on strava and on the watch that
+    # recorded them: which of the two is picked when the workout starts
+    "walking": "Walk",
     "hiking": "Hike",
-    "Walk": "Hike",
+    "Walk": "Walk",
     "Hike": "Hike",
     "Swim": "Swim",
     "swimming": "Swim",
@@ -100,6 +101,7 @@ TRAINER_TYPE_DICT = {
 }
 
 MAPPING_TYPE = [
+    "Walk",
     "Hike",
     "Ride",
     "EBikeRide",

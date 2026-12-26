@@ -124,8 +124,10 @@ const GLOBE = { name: 'globe' as const };
 const SKY_BELOW_ZOOM = 6.5;
 
 // The lights on the globe (src/utils/routeLights.ts). From space a city is
-// one light; they fade between zooms 6 and 8, as the camera comes down and
-// the routes themselves show. Zoomed out that far the visitor looks at the
+// one light; they fade between zooms 6 and 7, as the camera comes down and
+// the routes themselves show. Gone by 7, not 8: on a phone a city's routes
+// all shown sit near zoom 7.7, where a light at an eighth of
+// its strength still left a smudge on every route. Zoomed out that far the visitor looks at the
 // whole: every year's lights are there (virtual:footprint), dim, and those
 // of the routes shown are lit, a soft glow under a small bright core, so
 // the year (or the one route) stands out in it.
@@ -162,7 +164,7 @@ const lightOpacity = (opacity: number): Expression => [
   ['zoom'],
   6,
   opacity,
-  8,
+  7,
   0,
 ];
 // the sizes of a lit light's glow and core. A glow twice as big and as
@@ -323,8 +325,8 @@ const FADE = { duration: 600, delay: 0 };
 // The visited countries, provinces and cities are lit on the globe and on
 // down to China filling the screen, where a city is big enough to see. The
 // countries and provinces are lit in full up to zoom 5 and gone by 6.5,
-// before they tint the whole map. The cities fade from zoom 6 to 8 with the
-// lights, as the routes themselves show. Lit only on the globe, up to zoom
+// before they tint the whole map. The cities fade from zoom 6 to 8, as the
+// routes themselves show (the lights are gone by 7). Lit only on the globe, up to zoom
 // 3 and gone by 4, a city was a few pixels and China on the flat map unlit.
 const FILLS_UNTIL = { regions: 6.5, cities: 8 };
 // Nothing lit over satellite imagery: the areas run out to sea (a coastal

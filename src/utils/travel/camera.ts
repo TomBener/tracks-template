@@ -89,7 +89,7 @@ function zoomFor(radius: number, lat: number): number {
  * map the page's cards leave free), on the globe or the flat map.
  *
  * The middle is the middle of the points' extent on the globe, not of their
- * longitudes and latitudes: the flight from Boston to Beijing goes over the
+ * longitudes and latitudes: a flight from Boston to Beijing goes over the
  * pole, and the view centres there. Points spread over more than one side
  * of the globe get the whole globe, turned to where most of them are.
  *

@@ -66,10 +66,12 @@ describe('startCities', () => {
   const activity = (
     activity_id: number,
     location_country: string,
-    start: [number, number]
+    start: [number, number],
+    day = '2026-04-24'
   ) => ({
     activity_id,
     location_country,
+    start_date_local: `${day} 10:00:00`,
     summary_polyline: route(start, [start[0] + 0.01, start[1]]),
   });
 
@@ -87,6 +89,36 @@ describe('startCities', () => {
       1: { city: 'Boston', province: '马萨诸塞州' },
       2: { city: 'Paris' },
     });
+  });
+
+  it("counts a place put in for one journey only on that journey's days", () => {
+    // a lunch in Dedham on the way back from a day out
+    const places = `${PLACES}Dedham,,Dedham,US,42.24180,-71.16620\n`;
+    const legs = `date,from,to,mode,time,arrive_date,arrive_time,number,carrier,from_station,to_station,journey,title
+2026-06-06,波士顿,Dedham,汽车,,,,,,,,2026-06-dedham,
+2026-06-06,Dedham,波士顿,汽车,,,,,,,,2026-06-dedham,
+`;
+    const us = 'Massachusetts, 美国;美國';
+    const found = startCities(
+      [
+        // a walk in Boston on another day, nearer Dedham's point than Boston's
+        activity(1, us, [42.26, -71.13]),
+        // the day of the lunch
+        activity(2, us, [42.26, -71.13], '2026-06-06'),
+        // further than ABROAD_KM from where the owner lived: the nearest of all
+        activity(3, us, [42.2, -71.3]),
+      ],
+      { places, legs, states, units }
+    );
+    expect(Object.values(found).map((where) => where.city)).toEqual([
+      'Boston',
+      'Dedham',
+      'Dedham',
+    ]);
+    // without legs.csv, the nearest of all, as before
+    expect(
+      startCities([activity(1, us, [42.26, -71.13])], { places, units })
+    ).toEqual({ 1: { city: 'Dedham' } });
   });
 
   it('finds the city in China an address leaves out, where the activity starts', () => {
@@ -143,6 +175,7 @@ describe('src/static/activities.json', () => {
   it('counts every activity with an address in a city, as the 足迹 panel does', () => {
     const found = startCities(activities, {
       places: placesCsv,
+      legs: read('travel/legs.csv'),
       states: JSON.parse(read('boundaries/states.json')) as States,
       units,
     });

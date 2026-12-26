@@ -82,6 +82,18 @@ describe('sameRoute', () => {
     expect(sameRoute(open, [open, ...others])).toEqual([open]);
   });
 
+  it('takes a walk and a hike over one path for the same route', () => {
+    const walk = ride(PATH, {
+      type: 'Walk',
+      start_date_local: '2026-05-01 09:00:00',
+    });
+    const hike = ride(PATH, {
+      type: 'Hike',
+      start_date_local: '2026-05-02 09:00:00',
+    });
+    expect(sameRoute(walk, [walk, hike, open])).toEqual([hike, walk]);
+  });
+
   it('is empty for an activity without a route', () => {
     const indoor = activity({ type: 'Ride', summary_polyline: null });
     expect(sameRoute(indoor, [indoor, open])).toEqual([]);

@@ -66,7 +66,6 @@ class Activity(Base):
     average_heartrate = Column(Float)
     average_speed = Column(Float)
     elevation_gain = Column(Float)
-    streak = None
     source = Column(String)
     # recording gaps in the route, JSON [[lat, lng, lat, lng], ...], found
     # by hand with route_gaps.py; NULL when it has none
@@ -84,10 +83,26 @@ class Activity(Base):
             else:
                 out[key] = attr
 
-        if self.streak:
-            out["streak"] = self.streak
-
         return out
+
+
+def type_of(incoming):
+    """The type stored for an activity as strava has it."""
+    type = incoming.type
+    # strava: `type` collapses racket/gym sports into "Workout"; the newer
+    # `sport_type` keeps them apart (Badminton, TableTennis, ...). Prefer it
+    # whenever we know how to map it, otherwise fall back to `type`.
+    sport_type = getattr(incoming, "sport_type", None)
+    sport_type = getattr(sport_type, "root", sport_type)  # stravalib RootModel
+    if sport_type in TYPE_DICT:
+        type = TYPE_DICT[sport_type]
+    elif incoming.type in TYPE_DICT:
+        type = TYPE_DICT[incoming.type]
+    # strava records a treadmill run / turbo-trainer ride as a plain
+    # Run / Ride and only sets `trainer`; promote those to indoor types.
+    if getattr(incoming, "trainer", False):
+        type = TRAINER_TYPE_DICT.get(type, type)
+    return type
 
 
 def update_or_create_activity(session, incoming):
@@ -96,21 +111,8 @@ def update_or_create_activity(session, incoming):
         activity = (
             session.query(Activity).filter_by(activity_id=int(incoming.id)).first()
         )
-        type = incoming.type
+        type = type_of(incoming)
         source = incoming.source if hasattr(incoming, "source") else "gpx"
-        # strava: `type` collapses racket/gym sports into "Workout"; the newer
-        # `sport_type` keeps them apart (Badminton, TableTennis, ...). Prefer it
-        # whenever we know how to map it, otherwise fall back to `type`.
-        sport_type = getattr(incoming, "sport_type", None)
-        sport_type = getattr(sport_type, "root", sport_type)  # stravalib RootModel
-        if sport_type in TYPE_DICT:
-            type = TYPE_DICT[sport_type]
-        elif incoming.type in TYPE_DICT:
-            type = TYPE_DICT[incoming.type]
-        # strava records a treadmill run / turbo-trainer ride as a plain
-        # Run / Ride and only sets `trainer`; promote those to indoor types.
-        if getattr(incoming, "trainer", False):
-            type = TRAINER_TYPE_DICT.get(type, type)
 
         current_elevation_gain = 0.0  # default value
 

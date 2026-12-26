@@ -59,8 +59,8 @@ const FogOverview = ({
       <section className="px-5 pt-6 pb-5">
         <span className="eyebrow">
           {t(
-            `世界迷雾 · 截至 ${FOG_UNTIL_ZH}`,
-            `Fog of World · to ${FOG_UNTIL_EN}`
+            `世界迷雾 · 截至 ${FOG_UNTIL_ZH}前后`,
+            `Fog of World · to about ${FOG_UNTIL_EN}`
           )}
         </span>
         <p className="mt-2 flex items-baseline gap-2">
@@ -123,8 +123,8 @@ const FogOverview = ({
         {legs && (
           <p className="mt-2 text-xs text-muted">
             {t(
-              `叠加截至 ${FOG_UNTIL_ZH}、起止都在足迹所经省份的旅程。`,
-              `Journeys to ${FOG_UNTIL_EN} that start and end in the provinces the footprint covers.`
+              `叠加截至 ${FOG_UNTIL_ZH}前后、起止都在足迹所经省份的旅程。`,
+              `Journeys to about ${FOG_UNTIL_EN} that start and end in the provinces the footprint covers.`
             )}
           </p>
         )}

@@ -19,10 +19,10 @@ import {
   journeyTitle,
   legName,
   legPlaces,
+  legStations,
   monthDay,
   nameIn,
   nf,
-  stationName,
   when,
 } from '@/utils/travel/format';
 import { THUMB_SIZE, thumbPaths } from '@/utils/travel/lines';
@@ -69,23 +69,6 @@ export type Reveal = 'instant' | 'smooth';
 function legVehicle(data: Dataset, leg: Leg): string {
   const name = legName(leg);
   return leg.carrier ? `${name} · ${nameIn(data, leg.carrier)}` : name;
-}
-
-// a space between Chinese and a Latin letter, a digit or a bracket round an
-// airport's code: 到 North Station, 成都双流 (CTU) 出发
-const latin = /[A-Za-z0-9()]/;
-const join = (a: string, b: string) =>
-  latin.test(a.at(-1) ?? '') || latin.test(b[0] ?? '') ? `${a} ${b}` : a + b;
-
-/** "北京首都 (PEK) → 上海虹桥 (SHA)", or the one station known; in
- * English, "Beijing Capital (PEK) → Shanghai Hongqiao (SHA)" */
-function legStations(data: Dataset, leg: Leg): string {
-  const from = stationName(data, leg.fromStation);
-  const to = stationName(data, leg.toStation);
-  if (from && to) return `${from} → ${to}`;
-  if (from) return t(join(from, '出发'), `from ${from}`);
-  if (to) return t(join('到', to), `to ${to}`);
-  return '';
 }
 
 /** the journey's legs drawn small, in their modes' colours */
@@ -380,7 +363,7 @@ const Row = memo(function Row({
                             className={`h-2 w-2 shrink-0 rounded-full ${styles.swatch}`}
                             style={{ backgroundColor: modeColor(leg.mode) }}
                           />
-                          {legPlaces(data, leg, true)}
+                          {legPlaces(data, leg)}
                         </span>
                         <span className="mt-0.5 block text-xs leading-5 text-ink/80">
                           {legVehicle(data, leg)}
@@ -418,7 +401,7 @@ const Row = memo(function Row({
                           {t('：', ': ')}
                           {monthDay(leg.date)}
                           {leg.time && ` ${clock(leg.time)}`}{' '}
-                          {legPlaces(data, leg, true)}
+                          {legPlaces(data, leg)}
                         </span>
                       </Link>
                     )}

@@ -263,7 +263,7 @@ export const routeProfile = async (
   if (raw.every(Number.isNaN)) return null;
 
   // Terrain tiles can have holes, filled with nonsense (the AWS tiles used
-  // before had -257 m beside a reservoir near Hangzhou). A change steeper than 100%, plus 10 m of slack, is not
+  // before had -257 m beside a reservoir). A change steeper than 100%, plus 10 m of slack, is not
   // ground anyone walked or rode: drop it and bridge the gap.
   const sorted = raw.filter((e) => !Number.isNaN(e)).sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];

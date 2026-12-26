@@ -5,11 +5,12 @@ import {
   fullDate,
   journeyTitle,
   legPlaces,
+  legStations,
   monthDay,
   stationName,
   when,
 } from './format';
-import type { Dataset, Place } from './types';
+import type { Dataset, Leg, Place } from './types';
 
 const csv = (header: string[], rows: Record<string, string>[]) =>
   [
@@ -67,13 +68,14 @@ describe('journeyTitle', () => {
   it('joins the ends of a journey there and back with ⇄', () => {
     expect(title('2024-back')).toBe('杭州 ⇄ 上海');
   });
+  // where it ends, not 上海 on the way, a day longer
   it('and of one that ends elsewhere with →', () => {
-    expect(title('2024-on')).toBe('杭州 → 上海');
+    expect(title('2024-on')).toBe('杭州 → 嘉兴');
   });
 });
 
 // where a ride or walk meets the lines before and after it, a place of
-// its own with its town's name: the station a ride starts from, home
+// its own with its town's name: the station a ride starts from, a hotel
 describe('places of one name', () => {
   const { data } = buildDataset({
     legs: csv(LEG_COLUMNS, [
@@ -92,7 +94,7 @@ describe('places of one name', () => {
       '杭州'
     );
   });
-  it('leave the city out of a leg within one city in a journey', () => {
+  it('leave out the city a place lies in', () => {
     const at = (id: string, city: string, code: string): Place => ({
       id,
       name: id,
@@ -108,15 +110,12 @@ describe('places of one name', () => {
       places: {
         广汉: at('广汉', '德阳', '5106'),
         什邡: at('什邡', '德阳', '5106'),
-        大邑: at('大邑', '成都', '5101'),
+        都江堰: at('都江堰', '成都', '5101'),
       },
     } as unknown as Dataset;
     const local = { ...back, from: '广汉', to: '什邡' };
-    expect(legPlaces(two, local)).toBe('广汉（德阳） → 什邡（德阳）');
-    expect(legPlaces(two, local, true)).toBe('广汉 → 什邡');
-    expect(legPlaces(two, { ...local, to: '大邑' }, true)).toBe(
-      '广汉（德阳） → 大邑（成都）'
-    );
+    expect(legPlaces(two, local)).toBe('广汉 → 什邡');
+    expect(legPlaces(two, { ...local, to: '都江堰' })).toBe('广汉 → 都江堰');
   });
   it('make a journey there and back', () => {
     expect(journey.route).toEqual(['杭州', '上海', '杭州站']);
@@ -154,12 +153,55 @@ describe('dates', () => {
 describe('stationName', () => {
   const data = {} as Dataset;
   it('puts an airport’s code in brackets', () => {
-    expect(stationName(data, '成都双流 CTU')).toBe('成都双流 (CTU)');
     expect(stationName(data, '北京首都 PEK')).toBe('北京首都 (PEK)');
+    expect(stationName(data, 'London Heathrow LHR')).toBe(
+      'London Heathrow (LHR)'
+    );
   });
   it('leaves a station as written', () => {
     expect(stationName(data, '杭州东站')).toBe('杭州东站');
-    expect(stationName(data, 'North Station')).toBe('North Station');
+    expect(stationName(data, 'Penn Station')).toBe('Penn Station');
     expect(stationName(data, '西湖')).toBe('西湖');
+  });
+});
+
+describe('legStations', () => {
+  const at = (id: string, name = id): Place => ({
+    id,
+    name,
+    nameEn: name,
+    country: 'CN',
+    lat: 0,
+    lon: 0,
+  });
+  const data = {
+    places: {
+      新南门: at('新南门', '成都'),
+      茶店子: at('茶店子', '成都'),
+      广汉: at('广汉'),
+      什邡: at('什邡'),
+      汤口: at('汤口', '汤口（黄山）'),
+    },
+  } as unknown as Dataset;
+  const ride = (from: string, to: string, stations: Partial<Leg> = {}) =>
+    ({ from, to, fromStation: '', toStation: '', ...stations }) as Leg;
+  it('leaves out a station named as its place', () => {
+    expect(
+      legStations(data, ride('广汉', '什邡', { fromStation: '广汉' }))
+    ).toBe('');
+    expect(
+      legStations(
+        data,
+        ride('茶店子', '广汉', { fromStation: '茶店子', toStation: '广汉' })
+      )
+    ).toBe('茶店子出发');
+  });
+  it('names a point shown by its city by its own name', () => {
+    expect(
+      legStations(data, ride('新南门', '茶店子', { toStation: '茶店子' }))
+    ).toBe('新南门 → 茶店子');
+    expect(legStations(data, ride('新南门', '什邡'))).toBe('新南门出发');
+    expect(legStations(data, ride('新南门', '新南门'))).toBe('新南门');
+    expect(legStations(data, ride('汤口', '什邡'))).toBe('');
   });
 });

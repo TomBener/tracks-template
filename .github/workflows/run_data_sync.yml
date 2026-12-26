@@ -7,6 +7,10 @@ on:
         description: Only refresh the bike picked on Strava for every activity
         type: boolean
         default: false
+      walks:
+        description: Only refresh walk or hike, as picked on Strava, for every stored walk and hike
+        type: boolean
+        default: false
   # GitHub starts scheduled runs late: often by 1-5 hours, 8 at worst (late 2026)
   schedule:
     - cron: '17 16 * * *'  # 00:17 Beijing Time (UTC+8): the whole day
@@ -19,7 +23,6 @@ on:
       - sync/strava_web_sync.py
       - sync/config.py
       - sync/generator/**
-      - sync/gpxtrackposter/**
       - pyproject.toml
       - uv.lock
       - .github/workflows/run_data_sync.yml
@@ -31,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # strava_web reads the Strava website with the STRAVA_JWT cookie; strava uses
+  # strava_web reads the Strava website with the cookie in STRAVA_JWT; strava uses
   # the API, which needs a paid subscription since 2026-06-30
   SYNC_SOURCE: strava_web
 
@@ -81,8 +84,10 @@ jobs:
         env:
           STRAVA_JWT: ${{ secrets.STRAVA_JWT }}
           BIKES: ${{ inputs.bikes }}
+          WALKS: ${{ inputs.walks }}
         run: |
           if [ "$BIKES" = true ]; then set -- --bikes; fi
+          if [ "$WALKS" = true ]; then set -- --walks; fi
           python sync/strava_web_sync.py "$STRAVA_JWT" "$@"
 
       - name: Push new activities

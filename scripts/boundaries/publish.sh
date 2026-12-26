@@ -11,9 +11,8 @@
 # 2. asks the Worker (workers/boundaries) for a tile of it, and unzips it;
 # 3. only then copies what the site reads into the repo, all together:
 #    src/static/boundaries/units.json, zone.json, countries.json,
-#    states.json and tiles.json (the version), and
-#    scripts/boundaries/report.json, which the
-#    next build is checked against (check.mjs);
+#    states.json and tiles.json (the version), and report.json, which
+#    the next build is checked against (check.mjs);
 # 4. deletes the other builds from R2 but one: the one the site was on
 #    (tiles.json before this run), which serves it until the new site is
 #    deployed, or the latest other when this build is that one again.
@@ -31,8 +30,13 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WORK=${BOUNDARIES_WORK:-$ROOT/.boundaries}
 OUT=$WORK/out
 BUCKET=tracks-boundaries
-# the domain of the tiles' Worker (workers/boundaries/cloudflare.config.ts)
-HOST=https://boundaries.example.com
+# the address of the tiles' Worker (workers/boundaries/cloudflare.config.ts
+# names its domain): the one the site's tiles.json has now
+HOST=$(sed -n 's|.*"tiles": "\(https://[^/"]*\)/.*|\1|p' "$ROOT/src/static/boundaries/tiles.json")
+if [ -z "$HOST" ]; then
+  echo "no address of the tiles' Worker in src/static/boundaries/tiles.json (\"tiles\": \"https://<its domain>/...\")" >&2
+  exit 1
+fi
 
 uv run --script "$ROOT/scripts/boundaries/scan.py"
 
@@ -61,7 +65,7 @@ BEFORE=$(version_in <"$ROOT/src/static/boundaries/tiles.json" 2>/dev/null) || BE
 
 cp "$OUT/units.json" "$OUT/zone.json" "$OUT/countries.json" "$OUT/states.json" \
   "$ROOT/src/static/boundaries/"
-cp "$OUT/report.json" "$ROOT/scripts/boundaries/report.json"
+cp "$OUT/report.json" "$ROOT/src/static/boundaries/report.json"
 cat >"$ROOT/src/static/boundaries/tiles.json" <<EOF
 {
   "version": "$VERSION",

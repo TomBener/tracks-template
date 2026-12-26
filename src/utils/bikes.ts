@@ -1,16 +1,17 @@
 import { t } from '@/utils/const';
 import { totalsFor } from '@/utils/stats';
 import type { Activity } from '@/utils/utils';
+import { OWN_BIKES, ON_STRAVA, inferBike } from '@/static/bikes';
 
 /*
- * Which bike a ride was on: the one picked on Strava. A ride with no bike
- * picked, or on a bike not listed here (a shared, borrowed or rented one),
- * is "other". The 统计 page lists the bikes once one of your own has a ride.
- *
- * To infer the bike of rides with none picked (by the date or the place),
- * add rules to bikeOf.
+ * Which bike a ride was on: the one picked on Strava when there is one,
+ * otherwise what the site's own rules make of it (src/static/bikes.ts,
+ * where its bikes are listed too). A ride on anything but those bikes (a
+ * shared, borrowed or rented one) is "other". The 统计 page lists the bikes
+ * once one of them has a ride.
  */
 
+/** a bike's key in src/static/bikes.ts, or "other" */
 export type BikeKey = string;
 
 export interface Bike {
@@ -20,21 +21,17 @@ export interface Bike {
   current?: boolean;
 }
 
-// your bikes, the one still ridden first, then the others by when they were
-// last ridden; "other" last
+// the site's bikes in their own order, then the rest
 export const BIKES: Bike[] = [
-  // { key: 'road', name: 'Giant TCR', current: true },
+  ...OWN_BIKES,
   { key: 'other', name: t('其他', 'Other') },
 ];
 
-// your bikes on Strava by gear id (the number in the address of the bike's
-// page on Strava, strava.com/bikes/<id>), e.g. { 12345678: 'road' }
-const ON_STRAVA: Record<number, BikeKey> = {};
-
 export const bikeOf = (activity: Activity): BikeKey | null => {
   if (activity.type !== 'Ride') return null;
+  // a bike picked on Strava that isn't one of the site's is "other"
   if (activity.bike_id) return ON_STRAVA[activity.bike_id] ?? 'other';
-  return 'other';
+  return inferBike(activity);
 };
 
 export interface BikeTotals {

@@ -1,4 +1,14 @@
-export const MODES = ['飞机', '火车', '汽车', '轮渡', '骑行', '步行'] as const;
+export const MODES = [
+  '飞机',
+  '火车',
+  '地铁',
+  '汽车',
+  '摩托车',
+  '电动车',
+  '轮渡',
+  '骑行',
+  '步行',
+] as const;
 export type Mode = (typeof MODES)[number];
 
 /** A place a leg starts or ends at. */
@@ -11,7 +21,7 @@ export interface Place {
   /** ISO 3166-1 alpha-2 */
   country: string;
   /** the prefecture-level city a place in China lies in, when its own
-   * name doesn't say so: 大邑 → 成都 */
+   * name doesn't say so: 都江堰 → 成都; for search, the page doesn't show it */
   city?: string;
   /** a place in China: its prefecture-level city, 成都市, whatever its own
    * name says (a municipality's is the municipality, 北京市) */
@@ -25,15 +35,16 @@ export interface Place {
   /** a place in a country lit state by state (the US): its state's code in
    * the boundary tiles, US-MA (src/static/boundaries/states.json) */
   state?: string;
-  /** that city's English name, when the page names the city: Chengdu */
+  /** that city's English name, for search: Chengdu */
   cityEn?: string;
   /** WGS-84 */
   lat: number;
   lon: number;
 }
 
-/** One ride: a flight, a train, one by road (a coach or a car), a ferry or
- * a bike. */
+/** One ride: a flight, a train, a metro from one city to the next, one by
+ * road (a coach or a car), a motorbike, an e-bike (off the metro, the
+ * last stretch), a ferry or a bike. */
 export interface Leg {
   journey: string;
   date: string;
@@ -42,7 +53,8 @@ export interface Leg {
   arriveDate: string;
   arriveTime: string;
   mode: Mode;
-  /** a flight's or train's number (a ferry's too); never a bus's */
+  /** a flight's or train's number (a ferry's too); never a bus's, nor a
+   * metro's line */
   number: string;
   /** a flight's airline; empty on every other leg */
   carrier: string;
@@ -51,7 +63,7 @@ export interface Leg {
   to: string;
   toStation: string;
   /** a ride's or walk's activity on the map page (activities.json), found
-   * by its day and ends */
+   * by its day and ends; an e-bike leg's too, when it was recorded */
   activity?: number;
   /** that activity's line, encoded as the map page has it: the leg is drawn
    * along it */

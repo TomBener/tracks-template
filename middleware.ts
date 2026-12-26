@@ -19,6 +19,10 @@
 // changing the password ends them all. Whoever holds a link can try
 // passwords against its signature on their own computer, as fast as their
 // hardware goes, so the password must be long and random.
+//
+// A site whose data is for everyone to see (the template's demo) sets
+// SITE_PUBLIC=1 instead: then nothing is asked, and there are no links.
+// Without that and without a password, nothing is served.
 
 export const config = {
   // the password page's icons and robots.txt stay public, and so does
@@ -421,6 +425,8 @@ const shouldAdoptLink = (current: LinkInfo | null, incoming: LinkInfo) => {
 };
 
 export default async function middleware(request: Request) {
+  // a site meant to be seen by everyone: nothing to ask, nothing to sign
+  if (process.env.SITE_PUBLIC === '1') return;
   const url = new URL(request.url);
   const password = process.env.SITE_PASSWORD;
   // without a password set, serve nothing rather than everything

@@ -68,7 +68,9 @@ const DAY = 86400000;
 /**
  * A journey's title, 起点 → 目的地: where its first leg leaves from, and
  * where it stayed longest (the days from arriving to the next leg); of two
- * with the same days, the one further from the start.
+ * with the same days, the one further from the start. One that ends away
+ * from where it began stays where it ends: 成都 → 什邡, by way of 德阳 the
+ * same day, not 成都 → 德阳.
  */
 export function madeTitle(legs: Leg[], places: Record<string, Place>): string {
   const start = places[legs[0].from];
@@ -78,7 +80,7 @@ export function madeTitle(legs: Leg[], places: Record<string, Place>): string {
     const next = legs[k + 1];
     const days = next
       ? (Date.parse(next.date) - Date.parse(leg.arriveDate || leg.date)) / DAY
-      : 0;
+      : Infinity;
     stay.set(leg.to, (stay.get(leg.to) ?? 0) + days);
   });
   const away = (id: string) =>
@@ -101,17 +103,21 @@ export interface DataFiles {
   /** names.csv, English for the stations, airlines and cities written in
    * Chinese; may be left out */
   names?: string;
-  /** activities.json, the rides and walks a 骑行 or 步行 leg is found among;
+  /** activities.json, the rides and walks a 骑行, 步行 or 电动车 leg is
+   * found among;
    * may be left out */
   activities?: string;
 }
 
 // A 骑行 or 步行 leg's ride or walk on the map page: one that day whose
 // route passes near where the leg leaves and then near where it arrives.
+// An 电动车 leg is drawn along that day's e-bike ride too, when it was
+// recorded (most are not, and stay a straight line).
 const NEAR_KM = 30;
 const TRACK_TYPES: Partial<Record<Mode, string[]>> = {
   骑行: ['Ride', 'EBikeRide'],
   步行: ['Walk', 'Hike'],
+  电动车: ['EBikeRide'],
 };
 type Ride = {
   id: number;
@@ -247,6 +253,8 @@ export function buildDataset(files: DataFiles): {
         r.line,
         `国家代码「${country}」应是两个大写字母，如 CN`
       );
+    else if (country !== 'CN' && /\p{Script=Han}/u.test(id))
+      fail('places.csv', r.line, `国外地点的 id「${id}」要用英文，如 Boston`);
     if (id && errors.length > before) badPlaces.add(id);
     else if (id && !places[id])
       places[id] = {
@@ -259,7 +267,7 @@ export function buildDataset(files: DataFiles): {
       };
   }
   // the province and city each place in China lies in, as the maps light
-  // them; the city named after a place whose own name doesn't say it
+  // them; the city of a place whose own name doesn't say it, for search
   if (files.units) {
     let locate: ReturnType<typeof locator> | undefined;
     try {
@@ -316,8 +324,8 @@ export function buildDataset(files: DataFiles): {
       else if (names[name]) fail('names.csv', r.line, `「${name}」重复了`);
       else names[name] = en;
     }
-  // the English name of the city the page adds to a place's: a place's of
-  // that name (成都, Chengdu), or names.csv's (舟山, Zhoushan)
+  // the English name of the city a place lies in, which search finds it by:
+  // a place's of that name (成都, Chengdu), or names.csv's (舟山, Zhoushan)
   const englishOf = new Map(
     Object.values(places).map((p) => [p.name, p.nameEn])
   );
@@ -394,14 +402,25 @@ export function buildDataset(files: DataFiles): {
     if (carrier && mode !== '飞机')
       f(`carrier「${carrier}」只写航班的航空公司，${mode}的运营方不写`);
     const number = r.get('number');
-    if (number && mode === '汽车') f(`number「${number}」不写汽车的班次`);
+    if (number && (mode === '汽车' || mode === '摩托车' || mode === '地铁'))
+      f(`number「${number}」不写${mode}的${mode === '地铁' ? '线路' : '班次'}`);
     const fromOk = placeOk(FILE, r.line, r.get('from'), '出发地 from');
     const toOk = placeOk(FILE, r.line, r.get('to'), '目的地 to');
     // a ride or walk round and back, drawn along its activity, may start
-    // and end at one place
+    // and end at one place; an e-bike's leg joins a station to where one
+    // stays, and one round and back is a ride, written 骑行
     const round = r.get('from') === r.get('to');
-    if (fromOk && toOk && round && !TRACK_TYPES[mode])
+    if (fromOk && toOk && round && (mode === '电动车' || !TRACK_TYPES[mode]))
       f('出发地和目的地是同一个地方');
+    for (const [end, column] of [
+      ['from', 'from_station'],
+      ['to', 'to_station'],
+    ] as const) {
+      const station = r.get(column);
+      const place = places[r.get(end)];
+      if (place && place.country !== 'CN' && /\p{Script=Han}/u.test(station))
+        f(`${column}「${station}」在国外，要用英文，如 Boston Logan BOS`);
+    }
     if (!ok || !fromOk || !toOk || errors.length > before) continue;
     const from = places[r.get('from')];
     const to = places[r.get('to')];

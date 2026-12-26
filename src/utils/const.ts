@@ -1,9 +1,12 @@
 // Constants
-const MAPBOX_TOKEN =
-  // For security reasons, please avoid using the default public token provided by Mapbox as much as possible.
-  // Instead, manually add a new token and apply URL restrictions.
-  // (please refer to https://github.com/yihong0618/running_page/issues/643#issuecomment-2042668580)
-  'pk.your-mapbox-public-token';
+import { MAPBOX_TOKEN as SITE_TOKEN } from '@/static/site';
+
+// The token is the one in src/static/site.ts, unless the build is given
+// another as VITE_MAPBOX_TOKEN: a site whose repository is public (the
+// template's demo) keeps its token out of the repository that way.
+const MAPBOX_TOKEN: string =
+  (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined) || SITE_TOKEN;
+
 const MUNICIPALITY_CITIES_ARR = [
   '北京市',
   '上海市',
@@ -50,6 +53,9 @@ const RIDE_TITLE = IS_CHINESE ? '骑行' : 'Ride';
 const INDOOR_RIDE_TITLE = IS_CHINESE ? '室内骑行' : 'Indoor Ride';
 const EBIKE_RIDE_TITLE = IS_CHINESE ? '电动车骑行' : 'E-Bike Ride';
 const VIRTUAL_RIDE_TITLE = IS_CHINESE ? '虚拟骑行' : 'Virtual Ride';
+// two types, as on Strava and on the watch: a walk is any walking about, a
+// hike a route out in nature (a trail, a mountain, a scenic area's paths)
+const WALK_TITLE = IS_CHINESE ? '步行' : 'Walk';
 const HIKE_TITLE = IS_CHINESE ? '徒步' : 'Hike';
 const ROWING_TITLE = IS_CHINESE ? '划船' : 'Rowing';
 const KAYAKING_TITLE = IS_CHINESE ? '皮划艇' : 'Kayaking';
@@ -84,6 +90,7 @@ const SPORT_TITLES = {
   INDOOR_RIDE_TITLE,
   EBIKE_RIDE_TITLE,
   VIRTUAL_RIDE_TITLE,
+  WALK_TITLE,
   HIKE_TITLE,
   ROWING_TITLE,
   KAYAKING_TITLE,
@@ -117,6 +124,7 @@ const TYPES_MAPPING = {
   EBikeRide: SPORT_TITLES.EBIKE_RIDE_TITLE,
   VirtualRide: SPORT_TITLES.VIRTUAL_RIDE_TITLE,
   'Indoor Ride': SPORT_TITLES.INDOOR_RIDE_TITLE,
+  Walk: SPORT_TITLES.WALK_TITLE,
   Hike: SPORT_TITLES.HIKE_TITLE,
   Rowing: SPORT_TITLES.ROWING_TITLE,
   Kayaking: SPORT_TITLES.KAYAKING_TITLE,
@@ -171,8 +179,15 @@ const cyan = ['#22d3ee', '#0e7490'];
 const purple = ['#c084fc', '#9333ea'];
 const red = ['#f87171', '#dc2626'];
 const slate = ['#94a3b8', '#64748b'];
-// yellow, not lime: lime reads as the same green as Hike in a small dot
+// yellow, not lime: lime reads as the same green as Walk in a small dot
 const yellow = ['#facc15', '#ca8a04'];
+// between purple and fuchsia, where the hue is as far from Ride blue as from
+// Run rose (OKLab ΔE 18 from each on the dark map, 24 on the light one):
+// purple itself is 14 from the blue on the dark map
+const orchid = ['#d97dfa', '#b529d9'];
+// a warm grey for the sports there are few of. Not slate: a blue-grey, 11 from
+// Ride blue on the dark map, where this is 15
+const stone = ['#a8a29e', '#78716c'];
 
 // If your map has an offset please change this line
 // issues #92 and #198
@@ -213,21 +228,27 @@ export const getRuntimeSingleColor = (
 export const RUN_COLOR = rose;
 export const RIDE_COLOR = blue;
 export const VIRTUAL_RIDE_COLOR = violet;
-// a lighter blue than Ride's: a ride, but not one's own legs
-export const EBIKE_RIDE_COLOR = sky;
-// Hike shares the trail green with Trail Run: the brand amber (title, selected
-// states, visited-country fill) is reserved for the UI, so no route colour
-// sits on its hue
-export const HIKE_COLOR = green;
+// grey: a ride, but not one's own legs, and there are few. A lighter blue
+// than Ride's (sky) read as Ride's own.
+export const EBIKE_RIDE_COLOR = stone;
+// The sports with routes on the map each have a hue of their own: Walk green,
+// Hike orchid, Ride blue, Run rose. The brand amber (title, selected states,
+// visited-country fill) is reserved for the UI, so no route colour sits on
+// its hue.
+export const WALK_COLOR = green;
+export const HIKE_COLOR = orchid;
 export const SWIM_COLOR = cyan;
 export const ROWING_COLOR = sky;
 export const ROAD_TRIP_COLOR = purple;
 export const FLIGHT_COLOR = slate;
 export const KAYAKING_COLOR = red;
 export const SNOWBOARD_COLOR = slate;
+// shares Walk's green: a run, but on a trail
 export const TRAIL_RUN_COLOR = green;
-export const RACKET_COLOR = purple;
-export const GYM_COLOR = yellow;
+// the sports without a route are told apart in lists and charts only: yellow
+// since Hike took purple's hue, and the gym's few sessions grey
+export const RACKET_COLOR = yellow;
+export const GYM_COLOR = stone;
 export const BALL_COLOR = cyan;
 
 // types that never carry a GPS route; keep in sync with INDOOR_TYPES in sync/config.py
@@ -257,6 +278,7 @@ export const TYPE_EMOJI: Record<string, string> = {
   'Indoor Ride': '🚴',
   EBikeRide: '🚲',
   VirtualRide: '🚴',
+  Walk: '🚶',
   Hike: '🥾',
   Swim: '🏊',
   Rowing: '🚣',

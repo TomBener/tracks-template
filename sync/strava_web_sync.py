@@ -3,11 +3,13 @@
 Since 2026-06-30 the strava API needs a paid subscription; without one every
 call returns 403 "Application ... Inactive". The website still serves the
 activity list and each activity's streams to a logged-in browser, so this
-logs in with the `strava_remember_token` cookie (a JWT valid for ~30 days)
-and reads those. Activity ids are the same as the API's, so rows already in
-data.db are updated, not duplicated.
+logs in with the `_strava4_session` cookie and reads those (until about
+2026-12-24 with `strava_remember_token`, a JWT strava no longer gives out).
+Activity ids are the same as the API's, so rows already in data.db are
+updated, not duplicated.
 
-    python sync/strava_web_sync.py <strava_remember_token> [--full]
+    python sync/strava_web_sync.py <_strava4_session> [--full]
+    python sync/strava_web_sync.py <_strava4_session> --bikes | --walks
 
 Don't run --full on this repo's data.db. It walks the whole activity list,
 not just the last week: every stored activity's name, type, distance and
@@ -15,6 +17,11 @@ times go back to strava's, and activities deleted from data.db come back.
 That undoes the edits made only in data.db: rides retyped as e-bike rides,
 rides cropped to part of them, activities merged here. Routes and heart rate
 stay as stored.
+
+A walk and a hike are two types, and strava says which a stored one is:
+--walks reads that again for every stored walk and hike (see sync_walks).
+Activities taken straight from Apple Health or Joyrun (ids starting 9 and 8,
+their source in data.db) are not on strava; their type is edited in data.db.
 
 A thinned copy of each new activity's streams goes to public/streams/<id>.json
 for the site's charts. Activities stored before that have none;
@@ -37,7 +44,7 @@ import arrow
 import polyline
 from config import JSON_FILE, SQL_FILE, STREAMS_DIR, activity_map, start_point
 from generator import IGNORE_BEFORE_SAVING, Generator
-from generator.db import Activity, update_or_create_activity
+from generator.db import Activity, type_of, update_or_create_activity
 from polyline_processor import IGNORE_START_END_RANGE, filter_out
 from sqlalchemy import func
 from stravaweblib import WebClient
@@ -87,18 +94,38 @@ STREAM_DIGITS = {"altitude": 1, "velocity_smooth": 2}
 # 1000 by up to 3, and swapping the top sample in (with_top_heartrate) by
 # none. Not the altitude's: a barometer can jump 40 m for a single second
 STREAM_POINTS = 1000
+# the two types --walks tells apart again
+ON_FOOT = ("Walk", "Hike")
 # after ~400 quick requests the streams endpoint answers 429 for 40-80
 # minutes; the backfill waits in steps of this until it lets requests through
 BACKFILL_WAIT = 40 * 60
 
 
+class SessionWebClient(WebClient):
+    """A WebClient that also logs in with the _strava4_session cookie.
+
+    Since about 2026-12-24 strava no longer sets strava_remember_token when
+    logging in with Remember me, and rejects the tokens it gave out before;
+    the session cookie is what a login leaves."""
+
+    def _login_with_jwt(self, cookie):
+        if cookie.startswith("eyJ"):
+            return super()._login_with_jwt(cookie)
+        self._session.cookies.set(
+            "_strava4_session", cookie, domain=".strava.com", secure=True
+        )
+        resp = self._session.get(f"{BASE_URL}/me", allow_redirects=False)
+        if not resp.is_redirect or "/athletes/" not in resp.headers["location"]:
+            raise ValueError("strava didn't accept the session cookie")
+
+
 def login(jwt):
     try:
-        client = WebClient(jwt=jwt)
+        client = SessionWebClient(jwt=jwt)
     except Exception as e:
         print(
             f"::error::strava login failed ({e}). Log in to strava.com with "
-            "email and copy a fresh strava_remember_token cookie into the "
+            "email and copy a fresh _strava4_session cookie into the "
             "STRAVA_JWT secret."
         )
         sys.exit(1)
@@ -281,7 +308,7 @@ class WebActivity:
     def __init__(self, raw):
         self.id = int(raw["id"])
         self.name = raw.get("name") or ""
-        # the list has no legacy `type`; db.py maps sport_type (Walk -> Hike, ...)
+        # the list has no legacy `type`; db.py maps sport_type (type_of)
         self.type = self.sport_type = raw.get("sport_type") or "Workout"
         self.trainer = bool(raw.get("trainer"))
         self.source = "strava"
@@ -414,6 +441,28 @@ def sync_bikes(jwt):
     write_activities_json(generator)
 
 
+def sync_walks(jwt):
+    """Walk the whole activity list and refresh only which of the two each
+    stored walk and hike is: the sport changed on strava after the activity
+    left the week the nightly sync reads again. Every other type stays as
+    stored, also the rides retyped as e-bike rides in data.db only."""
+    client = login(jwt)
+    generator = Generator(SQL_FILE)
+    session = generator.session
+    changed = 0
+    for raw in iter_activities(client):
+        stored = session.get(Activity, int(raw["id"]))
+        type = type_of(WebActivity(raw))
+        if stored and stored.type in ON_FOOT and type in ON_FOOT:
+            if stored.type != type:
+                stored.type = type
+                changed += 1
+    session.commit()
+    report_cookies(client, jwt)
+    print(f"{changed} activities changed between walk and hike")
+    write_activities_json(generator)
+
+
 def backfill_streams(jwt):
     """Write the streams file of every stored activity that has none, newest
     first. Only those files change; data.db and activities.json stay as they
@@ -465,7 +514,9 @@ def backfill_streams(jwt):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("jwt", help="value of the strava_remember_token cookie")
+    parser.add_argument(
+        "jwt", help="value of the _strava4_session (or strava_remember_token) cookie"
+    )
     parser.add_argument(
         "--full",
         action="store_true",
@@ -482,10 +533,18 @@ if __name__ == "__main__":
         action="store_true",
         help="only refresh the bike picked on strava for every stored activity",
     )
+    parser.add_argument(
+        "--walks",
+        action="store_true",
+        help="only refresh walk or hike, as picked on strava, for every stored "
+        "walk and hike",
+    )
     options = parser.parse_args()
     if options.backfill_streams:
         backfill_streams(options.jwt)
     elif options.bikes:
         sync_bikes(options.jwt)
+    elif options.walks:
+        sync_walks(options.jwt)
     else:
         run_strava_web_sync(options.jwt, full=options.full)

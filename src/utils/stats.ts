@@ -5,6 +5,8 @@ import {
   M_TO_ELEV,
   convertMovingTime2Sec,
   distanceIn,
+  locationForActivity,
+  standardizeCountryName,
 } from '@/utils/utils';
 import { IS_CHINESE, t } from '@/utils/const';
 
@@ -106,6 +108,35 @@ export const mainShare = <T>(
   return rest.length > 1 ? { main, rest } : { main: items, rest: [] };
 };
 
+export interface PlaceTotals {
+  countries: string[];
+  /** provinces, and US states */
+  provinces: string[];
+  /** metres in each place */
+  cities: Record<string, number>;
+}
+
+/** Where the activities went, as 足迹 counts them: the countries and
+ * provinces they start in, and the distance in each place. A route through
+ * more than one city in China counts in each, with the part of its distance
+ * inside it; any other activity where it starts. */
+export const placesOf = (activities: Activity[]): PlaceTotals => {
+  const cities: Record<string, number> = {};
+  const provinces = new Set<string>();
+  const countries = new Set<string>();
+  for (const activity of activities) {
+    const { city, province, country } = locationForActivity(activity);
+    const distances =
+      activity.city_distances ??
+      (city.length > 1 ? { [city]: activity.distance } : {});
+    for (const [name, distance] of Object.entries(distances))
+      cities[name] = (cities[name] ?? 0) + distance;
+    if (province) provinces.add(province);
+    if (country) countries.add(standardizeCountryName(country));
+  }
+  return { countries: [...countries], provinces: [...provinces], cities };
+};
+
 /** `types` (most frequent first) split into the main sports and the rest. */
 export const mainSports = <T extends { count: number }>(types: T[]) =>
   mainShare(types, ({ count }) => count);
@@ -195,13 +226,14 @@ export const formatWhen = (activity: Activity, withYear: boolean) => {
   return `${MONTHS_EN[m - 1]} ${day}${withYear ? `, ${y}` : ''}, ${time}`;
 };
 
-// runs and hikes read in pace
+// runs, walks and hikes read in pace
 const PACE_TYPES = new Set([
   'Run',
   'Trail Run',
   'Treadmill Run',
   'Full Marathon',
   'Half Marathon',
+  'Walk',
   'Hike',
 ]);
 

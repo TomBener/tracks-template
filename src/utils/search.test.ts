@@ -58,7 +58,7 @@ describe('journeySearchText', () => {
     },
     names: {
       中国国际航空: 'Air China',
-      '成都双流 CTU': 'Chengdu Shuangliu CTU',
+      '成都天府 TFU': 'Chengdu Tianfu TFU',
     },
     legs: [
       {
@@ -71,7 +71,7 @@ describe('journeySearchText', () => {
         number: 'CA123',
         carrier: '中国国际航空',
         from: '成都',
-        fromStation: '成都双流 CTU',
+        fromStation: '成都天府 TFU',
         to: '伦敦',
         toStation: '伦敦希思罗 LHR',
         km: 7900,
@@ -97,10 +97,28 @@ describe('journeySearchText', () => {
       'london',
       'ca123',
       'air china',
-      '双流',
-      'chengdu shuangliu',
+      '天府',
+      'chengdu tianfu',
       '四川省',
     ]) {
+      expect(text).toContain(word);
+    }
+  });
+
+  // 新南门 is shown as 成都, with 新南门出发 on the line under it
+  it("has a point's own name, where the page shows it as its city", () => {
+    const text = journeySearchText(
+      {
+        ...data,
+        places: {
+          ...data.places,
+          新南门: { ...data.places.成都, id: '新南门' },
+        },
+        names: { ...data.names, 新南门: 'Xinnanmen' },
+      },
+      { ...journey, route: ['新南门', '伦敦'] }
+    );
+    for (const word of ['成都', 'chengdu', '新南门', 'xinnanmen']) {
       expect(text).toContain(word);
     }
   });

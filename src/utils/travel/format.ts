@@ -1,3 +1,4 @@
+import countries from '@/static/boundaries/countries.json';
 import { IS_CHINESE, t } from '@/utils/const';
 import { aroundEarth } from './stats';
 import { titleIn } from './title';
@@ -13,7 +14,10 @@ export const nf = new Intl.NumberFormat(IS_CHINESE ? 'zh-CN' : 'en');
 export const MODE_KEY: Record<Mode, string> = {
   飞机: 'plane',
   火车: 'train',
+  地铁: 'metro',
   汽车: 'road',
+  摩托车: 'motorbike',
+  电动车: 'ebike',
   轮渡: 'ferry',
   骑行: 'bike',
   步行: 'walk',
@@ -22,7 +26,10 @@ export const MODE_KEY: Record<Mode, string> = {
 const MODE_EN: Record<Mode, string> = {
   飞机: 'Flight',
   火车: 'Train',
+  地铁: 'Metro',
   汽车: 'Road',
+  摩托车: 'Motorbike',
+  电动车: 'E-bike',
   轮渡: 'Ferry',
   骑行: 'Bike',
   步行: 'Walk',
@@ -30,11 +37,12 @@ const MODE_EN: Record<Mode, string> = {
 
 export const modeName = (mode: Mode) => (IS_CHINESE ? mode : MODE_EN[mode]);
 
+// in Chinese the short names: 中国, 美国, and those the boundary tiles give
+// the countries the maps light (阿联酋, for Intl's 阿拉伯联合酋长国)
 const COUNTRY_ZH: Record<string, string> = {
+  ...countries,
   CN: '中国',
   US: '美国',
-  AE: '阿联酋',
-  GB: '英国',
 };
 
 const regionNames = (() => {
@@ -51,19 +59,12 @@ const regionNames = (() => {
 export const countryName = (code: string) =>
   (IS_CHINESE ? COUNTRY_ZH[code] : undefined) ?? regionNames?.of(code) ?? code;
 
-/** a place's name; in Chinese the label in places.csv, e.g. 巴黎（Paris）,
- * and the prefecture-level city it lies in when its name doesn't say so:
- * 大邑（成都）; in English the same, Dayi, Chengdu */
-export function placeName(place: Place): string {
-  if (!IS_CHINESE) {
-    const en = place.nameEn || place.name;
-    return place.cityEn ? `${en}, ${place.cityEn}` : en;
-  }
-  if (!place.city) return place.name;
-  return place.name.endsWith('）')
-    ? `${place.name.slice(0, -1)}，${place.city}）`
-    : `${place.name}（${place.city}）`;
-}
+/** a place's name: in Chinese the label in places.csv, e.g. 汤口（黄山）,
+ * in English name_en. The city it lies in is left out (都江堰, not
+ * 都江堰（成都）): the map shows where it is, and search still finds it by
+ * its city (search.ts) */
+export const placeName = (place: Place): string =>
+  IS_CHINESE ? place.name : place.nameEn || place.name;
 
 /** a station's or an airline's name in the page's language: in English
  * names.csv's, or as written when it has none */
@@ -71,8 +72,8 @@ export const nameIn = (data: Dataset, text: string) =>
   IS_CHINESE ? text : (data.names?.[text] ?? text);
 
 /** a station's name in the page's language (nameIn), an airport's code in
- * brackets as Apple Maps writes it: legs.csv's 成都双流 CTU is shown
- * 成都双流 (CTU), Chengdu Shuangliu (CTU) */
+ * brackets as Apple Maps writes it: legs.csv's 北京首都 PEK is shown
+ * 北京首都 (PEK), Beijing Capital (PEK) */
 export const stationName = (data: Dataset, text: string) =>
   nameIn(data, text).replace(/ ([A-Z]{3})$/, ' ($1)');
 
@@ -152,23 +153,47 @@ export function clock(time: string): string {
 export const legName = (leg: Leg) =>
   `${modeName(leg.mode)}${leg.number ? ` ${leg.number}` : ''}`;
 
-/** a place's own name, without its city: 广汉, Guanghan */
-const ownName = (place: Place) =>
-  IS_CHINESE ? place.name : place.nameEn || place.name;
-
 /** "杭州 → 上海"; a ride or walk round and back to one place, or between
  * two of one name (to the coach across town), just the name: "鼓浪屿",
- * its mode and stations on the lines under it. In a journey's list
- * (inJourney) a leg with both ends in one prefecture-level city leaves the
- * city out, "广汉 → 什邡": the journey's other legs reach another city and
- * name this one (each journey crosses two, dataset.test.ts) */
-export function legPlaces(data: Dataset, leg: Leg, inJourney = false): string {
-  const a = data.places[leg.from];
-  const b = data.places[leg.to];
-  const oneCity = inJourney && !!a.region && a.region.city === b.region?.city;
-  const from = oneCity ? ownName(a) : placeName(a);
-  const to = oneCity ? ownName(b) : placeName(b);
+ * its mode and stations on the lines under it */
+export function legPlaces(data: Dataset, leg: Leg): string {
+  const from = placeName(data.places[leg.from]);
+  const to = placeName(data.places[leg.to]);
   return from === to ? from : `${from} → ${to}`;
+}
+
+/** a place's own name when the page shows it by another, the city a point
+ * in it is shown as (新南门 and 茶店子 are both 成都, Quincy is Boston);
+ * none for a place shown by its own, 汤口（黄山） too */
+export const ownName = (data: Dataset, place: Place): string =>
+  place.name.startsWith(place.id) ? '' : nameIn(data, place.id);
+
+// a space between Chinese and a Latin letter, a digit or a bracket round an
+// airport's code: 到 Penn Station, 北京首都 (PEK) 出发
+const latin = /[A-Za-z0-9()]/;
+const join = (a: string, b: string) =>
+  latin.test(a.at(-1) ?? '') || latin.test(b[0] ?? '') ? `${a} ${b}` : a + b;
+
+/**
+ * The line under a leg's places: its stations, "北京首都 (PEK) → London
+ * Heathrow (LHR)", or the one known, "到茶店子". A station named as the
+ * place above it is left out (广汉 → 什邡, not 广汉出发 under it); a place
+ * shown by another name and no station is named here by its own (the ride
+ * 成都, 新南门 → 茶店子).
+ */
+export function legStations(data: Dataset, leg: Leg): string {
+  const end = (station: string, id: string) => {
+    const place = data.places[id];
+    if (!station) return ownName(data, place);
+    const name = stationName(data, station);
+    return name === placeName(place) ? '' : name;
+  };
+  const from = end(leg.fromStation, leg.from);
+  const to = end(leg.toStation, leg.to);
+  if (from && to) return from === to ? from : `${from} → ${to}`;
+  if (from) return t(join(from, '出发'), `from ${from}`);
+  if (to) return t(join('到', to), `to ${to}`);
+  return '';
 }
 
 /** how far round the Earth, in words */

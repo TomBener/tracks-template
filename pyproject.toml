@@ -5,22 +5,13 @@ description = "Strava sync for tracks"
 requires-python = ">=3.12"
 dependencies = [
   "arrow",
-  "garmin-fit-sdk",
   "geopy",
-  "gpxpy",
   "haversine",
-  "lxml",
   "polyline",
-  "pytz",
-  "rich",
-  "s2sphere",
   "sqlalchemy",
   # stravaweblib requires stravalib < 1.0, and 0.10.4 is the last 0.x
   "stravalib==0.10.4",
   "stravaweblib",
-  "tcxreader",
-  "timezonefinder; platform_system == \"Windows\"",
-  "tzfpy; platform_system != \"Windows\"",
 ]
 
 [dependency-groups]

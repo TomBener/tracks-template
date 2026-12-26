@@ -77,6 +77,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('a public site', () => {
+  it('opens every address to everyone with SITE_PUBLIC=1, password or not', async () => {
+    vi.stubEnv('SITE_PUBLIC', '1');
+    expect(await get('/travel/all')).toBeUndefined();
+    expect(await get('/__share')).toBeUndefined();
+    vi.stubEnv('SITE_PASSWORD', '');
+    expect(await get('/')).toBeUndefined();
+  });
+
+  it('is only that: any other value, or none, leaves the site closed', async () => {
+    vi.stubEnv('SITE_PUBLIC', 'true');
+    expect((await get('/'))?.status).toBe(401);
+    vi.stubEnv('SITE_PUBLIC', '');
+    vi.stubEnv('SITE_PASSWORD', '');
+    expect((await get('/'))?.status).toBe(503);
+  });
+});
+
 describe('the password', () => {
   it('is asked for everywhere', async () => {
     const response = await get('/travel/all');

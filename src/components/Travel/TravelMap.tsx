@@ -28,6 +28,7 @@ import {
   MAP_LOCALE_ZH,
   fetchStyle,
   localizeLabels,
+  namesUnderPoints,
   styleFor,
   tuneBasemap,
 } from '@/components/ActivityMap/basemap';
@@ -41,6 +42,7 @@ import {
 } from '@/components/ActivityMap/mapShell';
 import { type Camera, type Insets, fitCamera } from '@/utils/travel/camera';
 import type { LatLon } from '@/utils/travel/geo';
+import { legDots } from '@/utils/travel/lines';
 import { openingCamera } from '@/utils/travel/view';
 import { litRegions } from '@/utils/travel/regions';
 import {
@@ -70,13 +72,11 @@ import styles from './travel.module.css';
 
 /** The camera's moves, made by the page after it has drawn what they fit. */
 export interface TravelMapHandle {
-  /** to a journey; `remember` keeps the view to go back to when it closes */
-  showJourney(id: string, remember: boolean): void;
+  /** to a journey; closing it moves nothing: the map stays where it is */
+  showJourney(id: string): void;
   showLeg(index: number): void;
   /** every leg shown: the year's, or all, of the mode picked */
   showAll(): void;
-  /** back to the view the open journey was opened from */
-  goBack(): void;
   /** close the place's list of journeys; false if none was open */
   dismiss(): boolean;
   /** to the whole of the Fog of World footprint: [[west, south], [east,
@@ -103,6 +103,8 @@ interface TravelMapProps {
   onClear?: () => void;
   /** a journey picked on the map */
   onPick: (id: string) => void;
+  /** a leg of the open journey picked on the map */
+  onPickLeg: (index: number) => void;
   insets: () => Insets;
   /** the Fog of World footprint, shown in place of the journeys */
   fog?: FogData | null;
@@ -112,7 +114,10 @@ interface TravelMapProps {
   ref?: Ref<TravelMapHandle>;
 }
 
-type Hit = { leg: number } | { place: string };
+// a leg, or a place by one of its dots: where the dot is ([lon, lat]), and
+// whether it is the end of a ride or walk
+type Hit =
+  { leg: number } | { place: string; at: [number, number]; end: boolean };
 
 interface View {
   longitude: number;
@@ -124,7 +129,8 @@ interface View {
 const LEGS = 'travel-legs';
 const FOG = 'fog-of-world';
 const PLACES = 'travel-places';
-const HIT_LAYERS = ['travel-places', 'travel-legs-hit'];
+const ENDS = 'travel-ends';
+const HIT_LAYERS = ['travel-places', 'travel-ends', 'travel-legs-hit'];
 
 // The Fog of World footprint is drawn from raster tiles, only some of which
 // exist (FogData's have): the map asks for the empty one in place of the
@@ -177,6 +183,10 @@ const lit = (far: unknown, close: unknown): Expression => [
   9,
   close,
 ];
+// the open journey's other legs while one of its legs is picked or
+// pointed at: clearly behind it, still plainly part of the journey. And,
+// with no journey open, the other journeys while a leg is pointed at.
+const FADED = 0.3;
 // The lines' width by zoom, as the map page's routes: fine over the globe
 // and the country, wider close in. A little wider than the routes: the
 // lines are few, and their colours are the key to them.
@@ -213,6 +223,27 @@ const on = (key: string): Expression => [
   false,
 ];
 
+// Two kinds of dot (legDots). A place's own, where the lines without a
+// route (a train's, a coach's, a flight's) end: a city or a town, roughly.
+// And the two ends of a ride or walk drawn along its route, on the route's
+// first and last points: smaller, a ring in the line's colour, so that it
+// is not read as the place. From far out, where a few km of route are a
+// speck, its two rings close up into one mark for the stop.
+const END_RADIUS: Expression = [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  3,
+  2,
+  8,
+  2.5,
+  12,
+  3,
+  16,
+  3.5,
+];
+const END_STROKE = 1.5;
+
 // How close the map may come framing a journey or one leg: close enough
 // for a ride round an island or a 3 km bus to fill the view.
 const JOURNEY_ZOOM = 13;
@@ -220,6 +251,28 @@ const LEG_ZOOM = 15;
 
 // the feature ids: mapbox reads an id of 0 as none
 const legId = (index: number) => index + 1;
+// the leg the open journey shows: the one picked, else the one of its own
+// pointed at. Another journey's faint line under the pointer fades nothing.
+const shownLeg = (
+  picked: number | null,
+  hovered: Hit | null,
+  open: readonly number[]
+) =>
+  picked ??
+  (hovered && 'leg' in hovered && open.includes(hovered.leg)
+    ? hovered.leg
+    : null);
+// With no journey open, the journey of the leg pointed at: it keeps its
+// colour and the others fade, as its other legs do once it is open. One
+// line a little wider among a year's lines was hard to make out.
+const nearJourney = (
+  hovered: Hit | null,
+  open: readonly number[],
+  legs: readonly { journey: string }[]
+) =>
+  open.length === 0 && hovered && 'leg' in hovered
+    ? (legs[hovered.leg]?.journey ?? null)
+    : null;
 
 /** The view of a camera, with the insets it was fitted inside. */
 const viewAt = (cam: Camera, padding: Insets): View => ({
@@ -251,6 +304,7 @@ const TravelMap = ({
   caption,
   onClear,
   onPick,
+  onPickLeg,
   insets,
   fog = null,
   fogLegs = false,
@@ -340,24 +394,32 @@ const TravelMap = ({
         },
       })),
     };
+    const dots = fog ? { ends: [], spots: [] } : legDots(data, lines, legList);
+    const ends: FeatureCollection<Point> = {
+      type: 'FeatureCollection',
+      features: dots.ends.map(({ leg, place, at: [lat, lon] }) => ({
+        type: 'Feature',
+        id: legId(leg),
+        properties: { place, mode: MODE_KEY[data.legs[leg].mode] },
+        geometry: { type: 'Point', coordinates: [lon, lat] },
+      })),
+    };
     const places: FeatureCollection<Point> = {
       type: 'FeatureCollection',
-      features: [...at]
+      features: dots.spots
         .sort(
           (a, b) =>
-            (through.get(b)?.length ?? 0) - (through.get(a)?.length ?? 0)
+            (through.get(b.place)?.length ?? 0) -
+            (through.get(a.place)?.length ?? 0)
         )
-        .map((id) => ({
+        .map(({ place, at: [lat, lon] }) => ({
           type: 'Feature',
-          id: placeIndex.get(id)!,
-          properties: { id, r: radius(id) },
-          geometry: {
-            type: 'Point',
-            coordinates: [data.places[id].lon, data.places[id].lat],
-          },
+          id: placeIndex.get(place)!,
+          properties: { id: place, r: radius(place) },
+          geometry: { type: 'Point', coordinates: [lon, lat] },
         })),
     };
-    return { through, radius, legs, places, at: [...at] };
+    return { through, radius, legs, ends, places, at: [...at] };
   }, [data, year, mode, selected, journeyOf, lines, placeIndex, fog, fogLegs]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -368,7 +430,7 @@ const TravelMap = ({
   // as on the map page (mapShell.ts)
   const { mapTheme, isDark, darkRef, mapStyle } = useBasemapStyle(mapRef);
   const themeChange = useThemeChangeCounter();
-  // the six modes' colours, the dots' and the page's: read from the tokens
+  // the nine modes' colours, the dots' and the page's: read from the tokens
   // in src/styles/index.css; the regions lit in the map page's accent
   const colors = useMemo(() => {
     const css = getComputedStyle(document.documentElement);
@@ -417,12 +479,14 @@ const TravelMap = ({
   }, [sky, loaded]);
 
   // the base map's own settings, at every style load: Chinese labels where
-  // the place is written in Chinese characters, quieter roads, the sky
+  // the place is written in Chinese characters, quieter roads, place names
+  // under the dots rather than behind them, the sky
   const setUpStyle = useCallback(
     (map: MapboxMap) => {
       try {
         localizeLabels(map);
         tuneBasemap(map, darkRef.current);
+        namesUnderPoints(map);
         map.setFog(skyRef.current);
         setStyleLoads((n) => n + 1);
       } catch (error) {
@@ -523,24 +587,70 @@ const TravelMap = ({
   // ---------- the lines and places, by what is open ----------
 
   const hoveredRef = useRef<Hit | null>(null);
-  // the open journey's legs and places stand out, the rest fade; the leg
-  // picked in its list or pointed at is drawn wide
+  // The open journey's legs, and the one picked in its list, for the
+  // pointer's handlers. While a leg is picked or pointed at, the journey's
+  // other legs fade, rather than that one being drawn wider: a wide line
+  // closed up the bends of a walk or ride on a phone.
+  const openLegsRef = useRef<number[]>([]);
+  const pickedLegRef = useRef<number | null>(null);
+  // the journey pointed at with none open (nearJourney): every line changes
+  // with it, so only when it does
+  const nearRef = useRef<string | null>(null);
+  // a leg's states, and the same for the two ends of its route
+  const setLegState = useCallback(
+    (map: MapboxMap, i: number, state: Record<string, boolean>) => {
+      map.setFeatureState({ source: LEGS, id: legId(i) }, state);
+      if (data.legs[i].track && map.getSource(ENDS))
+        map.setFeatureState({ source: ENDS, id: legId(i) }, state);
+    },
+    [data]
+  );
+  const fadeOthers = useCallback(() => {
+    const map = mapRef.current?.getMap();
+    if (!map?.getSource(LEGS)) return;
+    const shown = shownLeg(
+      pickedLegRef.current,
+      hoveredRef.current,
+      openLegsRef.current
+    );
+    for (const i of openLegsRef.current)
+      setLegState(map, i, { fade: shown !== null && shown !== i });
+    const near = nearJourney(
+      hoveredRef.current,
+      openLegsRef.current,
+      data.legs
+    );
+    if (near === nearRef.current) return;
+    nearRef.current = near;
+    data.legs.forEach((leg, i) =>
+      setLegState(map, i, {
+        near: near !== null && leg.journey === near,
+        away: near !== null && leg.journey !== near,
+      })
+    );
+  }, [data, setLegState]);
+  // the open journey's legs and places stand out, the rest fade
   const paintStates = useCallback(() => {
     const map = mapRef.current?.getMap();
     if (!map || !map.getSource(LEGS) || !map.getSource(PLACES)) return;
     const j = selected ? journeyOf.get(selected) : undefined;
     const sel = new Set(j?.legs);
     const hovered = hoveredRef.current;
-    data.legs.forEach((_, i) =>
-      map.setFeatureState(
-        { source: LEGS, id: legId(i) },
-        {
-          sel: sel.has(i),
-          dim: !!j && !sel.has(i),
-          focus: focusedLeg === i,
-          hover: !!hovered && 'leg' in hovered && hovered.leg === i,
-        }
-      )
+    openLegsRef.current = j?.legs ?? [];
+    pickedLegRef.current = focusedLeg;
+    const shown = shownLeg(focusedLeg, hovered, openLegsRef.current);
+    const near = nearJourney(hovered, openLegsRef.current, data.legs);
+    nearRef.current = near;
+    data.legs.forEach((leg, i) =>
+      setLegState(map, i, {
+        sel: sel.has(i),
+        dim: !!j && !sel.has(i),
+        fade: sel.has(i) && shown !== null && shown !== i,
+        near: near !== null && leg.journey === near,
+        away: near !== null && leg.journey !== near,
+        focus: focusedLeg === i,
+        hover: !!hovered && 'leg' in hovered && hovered.leg === i,
+      })
     );
     const ps = new Set(j?.route);
     placeIds.forEach((p) =>
@@ -549,7 +659,15 @@ const TravelMap = ({
         { sel: ps.has(p), dim: !!j && !ps.has(p) }
       )
     );
-  }, [selected, focusedLeg, journeyOf, data, placeIds, placeIndex]);
+  }, [
+    selected,
+    focusedLeg,
+    journeyOf,
+    data,
+    placeIds,
+    placeIndex,
+    setLegState,
+  ]);
   useEffect(() => {
     if (loaded) paintStates();
   }, [paintStates, loaded, styleLoads, shown]);
@@ -557,7 +675,10 @@ const TravelMap = ({
   // journey in the address is open on the first frame, the rest faded
   // already), and again when a style loaded anew brings them back.
   const onSourceData = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
-    if ((e.sourceId === LEGS || e.sourceId === PLACES) && e.isSourceLoaded)
+    if (
+      (e.sourceId === LEGS || e.sourceId === ENDS || e.sourceId === PLACES) &&
+      e.isSourceLoaded
+    )
       paintStates();
   };
 
@@ -610,7 +731,12 @@ const TravelMap = ({
       { layers: HIT_LAYERS }
     );
     if (!f) return null;
-    if (f.layer.id === 'travel-places') return { place: f.properties?.id };
+    if (f.geometry.type === 'Point') {
+      const [lon, lat] = f.geometry.coordinates;
+      const end = f.layer.id === 'travel-ends';
+      const place = end ? f.properties?.place : f.properties?.id;
+      return { place, at: [lon, lat], end };
+    }
     const leg = f.properties?.i;
     return typeof leg === 'number' ? { leg } : null;
   }, []);
@@ -628,14 +754,16 @@ const TravelMap = ({
     const map = mapRef.current?.getMap();
     if (map?.getSource(LEGS) && h && 'leg' in h)
       map.setFeatureState({ source: LEGS, id: legId(h.leg) }, { hover: false });
+    fadeOthers();
     setHit(null);
-  }, []);
+  }, [fadeOthers]);
   const onMouseMove = (e: MapLayerMouseEvent) => {
     const h = pick(e.point);
     if (!same(h, hoveredRef.current)) {
       setHover(hoveredRef.current, false);
       setHover(h, true);
       hoveredRef.current = h;
+      fadeOthers();
       setHit(h);
     }
     const box = e.target.getContainer();
@@ -652,6 +780,11 @@ const TravelMap = ({
 
   // a place: the journeys through it, to open one
   const [placeOpen, setPlaceOpen] = useState<string | null>(null);
+  // the dot it was opened from
+  const [placeAt, setPlaceAt] = useState<{
+    at: [number, number];
+    end: boolean;
+  } | null>(null);
   const [popupRight, setPopupRight] = useState(false);
   const placeOpenRef = useRef(placeOpen);
   placeOpenRef.current = placeOpen;
@@ -664,7 +797,12 @@ const TravelMap = ({
       // beside the panel, the list opens to the right, clear of it
       setPopupRight(e.point.x - insets().left < 150);
       setPlaceOpen(h.place);
-    } else onPick(data.legs[h.leg].journey);
+      setPlaceAt({ at: h.at, end: h.end });
+    } else if (data.legs[h.leg].journey === selected)
+      // in the open journey a line is its leg, as its row in the list is;
+      // any other line opens the journey it belongs to
+      onPickLeg(h.leg);
+    else onPick(data.legs[h.leg].journey);
   };
 
   // ---------- moving the map ----------
@@ -675,8 +813,6 @@ const TravelMap = ({
   // the map that shows is measured here, once the page is laid out and
   // before it is painted.
   const [initialView, setInitialView] = useState<View | null>(null);
-  // the view a journey was opened from, to go back to when it closes
-  const before = useRef<View | null>(null);
   useLayoutEffect(() => {
     const box = rootRef.current;
     if (!box) return;
@@ -688,7 +824,6 @@ const TravelMap = ({
       padding
     );
     const j = initial ? journeyOf.get(initial) : undefined;
-    if (j) before.current = openingView;
     const view =
       j && initialLeg !== null
         ? at(lines[initialLeg], LEG_ZOOM)
@@ -744,27 +879,17 @@ const TravelMap = ({
     [withMap, cover]
   );
 
-  const showAll = useCallback(() => {
-    before.current = null;
-    show(shownRef.current.at.map(ll), 6);
-  }, [show, ll]);
+  const showAll = useCallback(
+    () => show(shownRef.current.at.map(ll), 6),
+    [show, ll]
+  );
 
   useImperativeHandle(
     ref,
     () => ({
-      showJourney(id, remember) {
+      showJourney(id) {
         const j = journeyOf.get(id);
         if (!j) return;
-        if (remember)
-          withMap((map) => {
-            const c = map.getCenter();
-            before.current = {
-              longitude: c.lng,
-              latitude: c.lat,
-              zoom: map.getZoom(),
-              padding: map.getPadding(),
-            };
-          });
         show(
           j.legs.flatMap((i) => lines[i]),
           JOURNEY_ZOOM
@@ -774,22 +899,7 @@ const TravelMap = ({
         show(lines[index], LEG_ZOOM);
       },
       showAll,
-      goBack() {
-        const view = before.current;
-        before.current = null;
-        if (!view) return;
-        withMap((map) => {
-          const to = {
-            center: [view.longitude, view.latitude] as [number, number],
-            zoom: view.zoom,
-            padding: view.padding,
-          };
-          if (reducedMotion()) map.jumpTo(to);
-          else map.flyTo({ ...to, duration: 1000 });
-        });
-      },
       showFog([[west, south], [east, north]]) {
-        before.current = null;
         show(
           [
             [south, west],
@@ -809,7 +919,7 @@ const TravelMap = ({
         return true;
       },
     }),
-    [journeyOf, withMap, show, showAll, lines]
+    [journeyOf, show, showAll, lines]
   );
 
   const onLoad = useCallback(() => {
@@ -971,19 +1081,36 @@ const TravelMap = ({
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
                 'line-color': isDark ? colors.bg : '#ffffff',
-                'line-width': onlyWhen(['!', on('dim')], lineWidth(1.5)),
+                'line-width': onlyWhen(
+                  ['!', ['any', on('dim'), on('fade'), on('away')]],
+                  lineWidth(1.5)
+                ),
                 'line-opacity': 0.55,
               }}
             />
-            {/* every leg, faded while another journey is open */}
+            {/* every leg, faded while another journey is open, or pointed
+                at with none open; the open journey's faded legs only on the
+                layer above */}
             <Layer
               id="travel-legs"
               type="line"
               layout={{ 'line-cap': 'round', 'line-join': 'round' }}
               paint={{
                 'line-color': lineColor,
-                'line-width': lineWidth(),
-                'line-opacity': ['case', on('dim'), 0.16, 1],
+                'line-width': onlyWhen(['!', on('fade')], lineWidth()),
+                'line-opacity': ['case', on('dim'), 0.16, on('away'), FADED, 1],
+              }}
+            />
+            {/* with no journey open, the legs of the one pointed at, again
+                and above the faded rest, which would cut them where they
+                cross */}
+            <Layer
+              id="travel-legs-near"
+              type="line"
+              layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+              paint={{
+                'line-color': lineColor,
+                'line-width': onlyWhen(on('near'), lineWidth()),
               }}
             />
             {/* the open journey's legs, above the rest */}
@@ -994,9 +1121,11 @@ const TravelMap = ({
               paint={{
                 'line-color': lineColor,
                 'line-width': onlyWhen(on('sel'), lineWidth(1)),
+                'line-opacity': ['case', on('fade'), FADED, 1],
               }}
             />
-            {/* the leg pointed at, or picked in the journey's list */}
+            {/* the leg pointed at, or picked in the journey's list, at the
+                open journey's width, above its faded legs */}
             <Layer
               id="travel-legs-focus"
               type="line"
@@ -1005,7 +1134,7 @@ const TravelMap = ({
                 'line-color': lineColor,
                 'line-width': onlyWhen(
                   ['any', on('hover'), on('focus')],
-                  lineWidth(3)
+                  lineWidth(1)
                 ),
               }}
             />
@@ -1014,6 +1143,36 @@ const TravelMap = ({
               id="travel-legs-hit"
               type="line"
               paint={{ 'line-width': 16, 'line-opacity': 0 }}
+            />
+          </Source>
+          {/* the ends of the rides and walks drawn along their routes: rings
+              in their lines' colours, over the lines and under the places */}
+          <Source id={ENDS} type="geojson" data={shown.ends}>
+            <Layer
+              id="travel-ends"
+              type="circle"
+              paint={{
+                'circle-radius': END_RADIUS,
+                'circle-color': colors.surface,
+                'circle-opacity': [
+                  'case',
+                  on('dim'),
+                  0.16,
+                  ['any', on('fade'), on('away')],
+                  FADED,
+                  1,
+                ],
+                'circle-stroke-color': lineColor,
+                'circle-stroke-width': END_STROKE,
+                'circle-stroke-opacity': [
+                  'case',
+                  on('dim'),
+                  0.16,
+                  ['any', on('fade'), on('away')],
+                  FADED,
+                  1,
+                ],
+              }}
             />
           </Source>
           <Source id={PLACES} type="geojson" data={shown.places}>
@@ -1044,9 +1203,9 @@ const TravelMap = ({
           </Source>
           {popupPlace && placeOpen && (
             <Popup
-              longitude={popupPlace.lon}
-              latitude={popupPlace.lat}
-              offset={shown.radius(placeOpen) + 4}
+              longitude={placeAt?.at[0] ?? popupPlace.lon}
+              latitude={placeAt?.at[1] ?? popupPlace.lat}
+              offset={(placeAt?.end ? 4 : shown.radius(placeOpen)) + 4}
               closeButton={false}
               focusAfterOpen={false}
               maxWidth="260px"

@@ -81,6 +81,10 @@ export interface RouteMatch {
   reversed: boolean;
 }
 
+// A walk and a hike over one path are the same route: which of the two a
+// recording is was picked on the watch that day.
+const sportOf = (type: string) => (type === 'Hike' ? 'Walk' : type);
+
 /**
  * Every activity of the same sport that went this one's route, either way
  * round, this one included, newest first. Empty for an activity without a
@@ -101,7 +105,8 @@ export const routeMatches = (
       matches.push({ activity: other, reversed: false });
       continue;
     }
-    if (other.type !== activity.type || !hasRoute(other)) continue;
+    if (sportOf(other.type) !== sportOf(activity.type) || !hasRoute(other))
+      continue;
     // a cheap first cut before decoding the other route
     const longer = Math.max(other.distance, activity.distance);
     if (Math.abs(other.distance - activity.distance) > 0.2 * longer) continue;

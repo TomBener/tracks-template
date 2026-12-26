@@ -8,10 +8,10 @@ export const shortName = (place: Place) => place.name.replace(/（.*）$/, '');
 
 /**
  * A journey's title, 起点 → 目的地: in Chinese as written; in English its
- * two places by their English names. The title names places on its route,
- * or the city one lies in (杭州 → 成都, a stay at 都江堰), which has a place of
- * its own. A journey that ends where it began, or at another place of its
- * name (a stay in Quincy and the city are both 波士顿), is there and back: ⇄.
+ * two places by their English names. The title names places on its route
+ * (杭州 → 都江堰, not the city 成都 that 都江堰 lies in). A journey that
+ * ends where it began, or at another place of its name (a stay in Quincy
+ * and the city are both Boston), is there and back: ⇄.
  */
 export function titleIn(
   data: Pick<Dataset, 'places'>,
@@ -24,9 +24,7 @@ export function titleIn(
   const names = chinese
     ? ends
     : ends.map((end) => {
-        const id =
-          journey.route.find(named(end)) ??
-          Object.keys(data.places).find(named(end));
+        const id = journey.route.find(named(end));
         return id ? data.places[id].nameEn || data.places[id].name : end;
       });
   const [first, last] = [journey.route[0], journey.route.at(-1)!].map((id) =>

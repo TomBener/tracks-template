@@ -49,7 +49,7 @@ export type MapView =
  * a phone (where the page scrolls under the pinned map) and beside the map:
  * 'smooth' for one opened on the map or by Back / Forward, which may be
  * months away; 'instant' for one in the address as the page opens (a link,
- * a record or a long route on the summary page), with no long slide through the
+ * a record or a route on the summary page), with no long slide through the
  * rows before it. A row tapped in the list stays where it was tapped.
  */
 export type Reveal = 'smooth' | 'instant';

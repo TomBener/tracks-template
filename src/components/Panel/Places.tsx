@@ -1,14 +1,13 @@
 import { memo, useState } from 'react';
-import useActivities from '@/hooks/useActivities';
 import { cityName } from '@/utils/cityName';
 import { t } from '@/utils/const';
 import { DIST_UNIT } from '@/utils/utils';
-import { formatDistance, mainShare } from '@/utils/stats';
+import { formatDistance, mainShare, type PlaceTotals } from '@/utils/stats';
 
 /**
- * Where the activities went: how many countries, provinces (and US states)
- * and places, and the places by distance. Picking one shows its routes on
- * the map. A place in China is its prefecture-level city or autonomous
+ * Where the activities went, in every year or in the one picked: how many
+ * countries, provinces (and US states) and places, and the places by
+ * distance. Picking one shows its routes on the map. A place in China is its prefecture-level city or autonomous
  * prefecture (a municipality, 上海市, is one); abroad, the travel page's
  * place by its English name, a town or a sight as often as a city
  * (startCity.ts), so the count reads 地点, not 城市.
@@ -16,13 +15,14 @@ import { formatDistance, mainShare } from '@/utils/stats';
  * one button (mainShare); the city picked always shows.
  */
 const Places = ({
+  places: { countries, provinces, cities },
   city,
   onSelect,
 }: {
+  places: PlaceTotals;
   city: string | null;
   onSelect: (_city: string) => void;
 }) => {
-  const { countries, provinces, cities } = useActivities();
   const [open, setOpen] = useState(false);
   const ranked = Object.entries(cities).sort((a, b) => b[1] - a[1]);
   const { main, rest } = mainShare(ranked, ([, distance]) => distance);

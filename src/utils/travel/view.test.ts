@@ -14,7 +14,7 @@ const PLACES = Object.fromEntries([
   place('上海', 'CN', 31.2325, 121.469),
   place('杭州', 'CN', 30.24392, 120.20536),
   place('成都', 'CN', 30.57542, 104.0638),
-  place('迪拜', 'AE', 25.07446, 55.18874),
+  place('伦敦', 'GB', 51.50735, -0.12776),
 ]);
 
 const journey = (
@@ -61,14 +61,14 @@ describe('openingPlaces', () => {
     const data = dataset([
       journey('philly', '2024-07-10', '2024-07-12', ['波士顿', '费城']),
       journey('nyc', '2024-05-04', '2024-05-04', ['纽约', '波士顿']),
-      journey('fly', '2024-01-15', '2024-01-15', ['杭州', '迪拜', '波士顿']),
+      journey('fly', '2024-01-15', '2024-01-15', ['杭州', '伦敦', '波士顿']),
     ]);
     expect(openingPlaces(data)).toEqual(['费城', '波士顿', '纽约']);
   });
 
   it('keeps the one place a journey abroad ended at, alone in its country', () => {
     const data = dataset([
-      journey('fly', '2024-01-15', '2024-01-15', ['杭州', '迪拜', '波士顿']),
+      journey('fly', '2024-01-15', '2024-01-15', ['杭州', '伦敦', '波士顿']),
     ]);
     expect(openingPlaces(data)).toEqual(['波士顿']);
   });

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import siteMetadata from '@/static/site-metadata';
+import siteMetadata from '@/utils/siteMetadata';
 import { getRuntimeSingleColor, t } from '@/utils/const';
 import {
   drawShareCard,

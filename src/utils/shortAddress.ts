@@ -8,7 +8,7 @@
 //   → 杭州市, 浙江省, 中国
 // What the page reads from it: locationForActivity in
 // utils.ts (a city or region in 市, 自治州, 特别行政区, 盟 or 地区, a
-// province in 省 or 自治区, the country). A US or Austrian state ends in
+// province in 省 or 自治区, the country). A US or German state ends in
 // 州.
 const READ = /[一-龥]{2,}(省|自治区|市|自治州|特别行政区|盟|地区)|州/;
 

@@ -86,8 +86,7 @@ export interface PlaceRow {
   name: string;
   /** a place by that name, for its English name and country */
   id: string;
-  /** the first day on record that a journey reached it, in any year: the
-   * records start in 2015 */
+  /** the first day on record that a journey reached it, in any year */
   first: string;
   /** the journeys shown that went there */
   journeys: number;

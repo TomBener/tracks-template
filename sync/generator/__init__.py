@@ -5,15 +5,12 @@ import sys
 import arrow
 import stravalib
 from config import MAPPING_TYPE
-from gpxtrackposter import track_loader
 from sqlalchemy import func
 
 from polyline_processor import filter_out
 from route_gaps import gap_indices
 
 from .db import Activity, init_db, update_or_create_activity
-
-from synced_data_file_logger import save_synced_data_file_list
 
 # stravalib 0.10.x predates strava's `sport_type` and drops unknown keys while
 # deserialising, so Badminton / TableTennis / ... would all arrive as "Workout".
@@ -108,59 +105,6 @@ class Generator:
             if len(failed) == fetched:
                 sys.exit(1)
 
-    def sync_from_data_dir(self, data_dir, file_suffix="gpx", activity_title_dict={}):
-        loader = track_loader.TrackLoader()
-        tracks = loader.load_tracks(
-            data_dir, file_suffix=file_suffix, activity_title_dict=activity_title_dict
-        )
-        print(f"load {len(tracks)} tracks")
-        if not tracks:
-            print("No tracks found.")
-            return
-
-        synced_files = []
-
-        for t in tracks:
-            created = update_or_create_activity(self.session, t.to_namedtuple())
-            if created:
-                sys.stdout.write("+")
-            else:
-                sys.stdout.write(".")
-            synced_files.extend(t.file_names)
-            sys.stdout.flush()
-
-        save_synced_data_file_list(synced_files)
-
-        self.session.commit()
-
-    def sync_from_kml_track(self, track):
-        created = update_or_create_activity(self.session, track.to_namedtuple())
-        if created:
-            sys.stdout.write("+")
-        else:
-            sys.stdout.write(".")
-        sys.stdout.flush()
-
-        self.session.commit()
-
-    def sync_from_app(self, app_tracks):
-        if not app_tracks:
-            print("No tracks found.")
-            return
-        print("Syncing tracks '+' means new track '.' means update tracks")
-        synced_files = []
-        for t in app_tracks:
-            created = update_or_create_activity(self.session, t)
-            if created:
-                sys.stdout.write("+")
-            else:
-                sys.stdout.write(".")
-            if "file_names" in t:
-                synced_files.extend(t.file_names)
-            sys.stdout.flush()
-
-        self.session.commit()
-
     @staticmethod
     def _output_dict(activity):
         # when the db keeps raw routes, hide the private parts on the way out;
@@ -178,86 +122,10 @@ class Generator:
             out["bike_id"] = activity.bike_id
         return out
 
-    def load(self):
-        # if sub_type is not in the db, just add an empty string to it
-        query = self.session.query(Activity).filter(Activity.distance > 0.1)
-        if self.only_run:
-            query = query.filter(Activity.type == "Run")
-
-        activities = query.order_by(Activity.start_date_local)
-        activity_list = []
-
-        streak = 0
-        last_date = None
-        for activity in activities:
-            # Determine the streak of active days.
-            date = datetime.datetime.strptime(
-                activity.start_date_local, "%Y-%m-%d %H:%M:%S"  # type: ignore
-            ).date()
-            if last_date is None:
-                streak = 1
-            elif date == last_date:
-                pass
-            elif date == last_date + datetime.timedelta(days=1):
-                streak += 1
-            else:
-                assert date > last_date
-                streak = 1
-            activity.streak = streak  # type: ignore
-            last_date = date
-            activity_list.append(self._output_dict(activity))
-
-        return activity_list
-
     def loadForMapping(self):
         activities = (
             self.session.query(Activity)
             .filter(Activity.type.in_(MAPPING_TYPE))
             .order_by(Activity.start_date_local)
         )
-        activity_list = []
-
-        streak = 0
-        last_date = None
-        for activity in activities:
-            # Determine the streak of active days.
-            # if activity.type == "Run" or activity.type == "Walk":
-            date = datetime.datetime.strptime(
-                activity.start_date_local, "%Y-%m-%d %H:%M:%S"
-            ).date()
-            if last_date is None:
-                streak = 1
-            elif date == last_date:
-                pass
-            elif date == last_date + datetime.timedelta(days=1):
-                streak += 1
-            else:
-                assert date > last_date
-                streak = 1
-            activity.streak = streak
-            last_date = date
-            activity_list.append(self._output_dict(activity))
-
-        return activity_list
-
-    def get_old_tracks_ids(self):
-        try:
-            activities = self.session.query(Activity).all()
-            return [str(a.activity_id) for a in activities]
-        except Exception as e:
-            # pass the error
-            print(f"something wrong with {str(e)}")
-            return []
-
-    def get_old_tracks_dates(self):
-        try:
-            activities = (
-                self.session.query(Activity)
-                .order_by(Activity.start_date_local.desc())
-                .all()
-            )
-            return [str(a.start_date_local) for a in activities]
-        except Exception as e:
-            # pass the error
-            print(f"something wrong with {str(e)}")
-            return []
+        return [self._output_dict(activity) for activity in activities]

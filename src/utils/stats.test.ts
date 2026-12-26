@@ -8,6 +8,7 @@ import {
   mainSports,
   paceOrSpeed,
   paceOrSpeedOf,
+  placesOf,
   totalsByDay,
   totalsByType,
   totalsFor,
@@ -57,6 +58,42 @@ describe('totalsFor', () => {
       elevation: 0,
       days: 0,
       streak: 0,
+    });
+  });
+});
+
+describe('placesOf', () => {
+  it('counts a route in each city it passes, and the rest where they start', () => {
+    const across = activity({
+      distance: 155000,
+      location_country: '西湖区, 杭州市, 浙江省, 中国',
+      city_distances: { 杭州市: 64800, 嘉兴市: 90200 },
+    });
+    const walk = activity({
+      distance: 2000,
+      location_country: '西湖区, 杭州市, 浙江省, 中国',
+    });
+    const abroad = activity({
+      distance: 5000,
+      location_country: 'Quincy, Norfolk County, 美国',
+      start_city: 'Boston',
+      start_province: '马萨诸塞州',
+    });
+    const places = placesOf([across, walk, abroad]);
+    expect(places.cities).toEqual({
+      杭州市: 64800 + 2000,
+      嘉兴市: 90200,
+      Boston: 5000,
+    });
+    expect(places.provinces).toEqual(['浙江省', '马萨诸塞州']);
+    expect(places.countries).toHaveLength(2);
+  });
+
+  it('has no place for an activity without an address', () => {
+    expect(placesOf([activity()])).toEqual({
+      countries: [],
+      provinces: [],
+      cities: {},
     });
   });
 });
@@ -128,13 +165,16 @@ describe('paceOrSpeedOf', () => {
     });
   });
 
-  it('reads a hike or a run as pace', () => {
+  it('reads a walk, a hike or a run as pace', () => {
     expect(paceOrSpeedOf('Run', 1000 / 300)).toMatchObject({
       value: `5'00"`,
       unit: '/km',
     });
     expect(paceOrSpeedOf('Hike', 1000 / 1064)).toMatchObject({
       value: `17'44"`,
+    });
+    expect(paceOrSpeedOf('Walk', 1000 / 720)).toMatchObject({
+      value: `12'00"`,
     });
   });
 

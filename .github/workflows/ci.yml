@@ -38,10 +38,9 @@ jobs:
         run: |
           python -c "
           import sys; sys.path.insert(0, 'sync')
-          import generator
           from config import SQL_FILE
-          from gpxtrackposter.track_loader import TrackLoader
-          assert TrackLoader().load_tracks_from_db(SQL_FILE), 'no tracks loaded'
+          from generator import Generator
+          assert Generator(SQL_FILE).loadForMapping(), 'no activities loaded'
           "
 
       - name: Check formatting (black)

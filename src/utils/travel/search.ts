@@ -5,7 +5,9 @@ import type { Dataset, Journey } from '@/utils/travel/types';
  * What a journey is found by (src/utils/search.ts): its title and dates,
  * the places it reached, by name in both languages and with their city and
  * province, and each leg's mode, number (a flight's or a train's), airline
- * and stations, in Chinese and, where names.csv has them, in English.
+ * and stations, in Chinese and, where names.csv has them, in English. A
+ * point shown as its city (新南门 as 成都, Quincy as Boston) is found by its
+ * own name too: the page writes it under the city's (legStations).
  */
 export const journeySearchText = (data: Dataset, journey: Journey) => {
   const english = (text: string) => (text && data.names?.[text]) || '';
@@ -16,6 +18,8 @@ export const journeySearchText = (data: Dataset, journey: Journey) => {
       placeName(place),
       place.name,
       place.nameEn,
+      id,
+      english(id),
       place.city,
       place.prefecture,
       place.province,

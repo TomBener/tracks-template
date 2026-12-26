@@ -52,7 +52,7 @@ import {
   sortDateFunc,
   ActivityIds,
 } from '@/utils/utils';
-import { totalsByDay, totalsByType, totalsFor } from '@/utils/stats';
+import { placesOf, totalsByDay, totalsByType, totalsFor } from '@/utils/stats';
 import { sameRoute } from '@/utils/sameRoute';
 import { useThemeChangeCounter } from '@/hooks/useTheme';
 import {
@@ -102,7 +102,7 @@ const filterActivities = (
     .sort(sortDateFunc);
 
 const Index = () => {
-  const { activities, years, thisYear } = useActivities();
+  const { activities, years, thisYear, places: allPlaces } = useActivities();
   const themeChangeCounter = useThemeChangeCounter();
   // the year in the address (/2019); else the year picked on 旅程 or 统计,
   // unless the address opens an activity: at once when its routes are here,
@@ -269,6 +269,19 @@ const Index = () => {
   const dayTotals = useMemo(
     () => totalsByDay(filteredActivities),
     [filteredActivities]
+  );
+  // 足迹: where the year's activities went, whatever sport or place is
+  // picked in it, so the other places stay there to pick
+  const places = useMemo(
+    () =>
+      filter.year === 'Total'
+        ? allPlaces
+        : placesOf(
+            activities.filter((activity) =>
+              filterYearActivities(activity, filter.year)
+            )
+          ),
+    [activities, allPlaces, filter.year]
   );
 
   const routeGeoData = useMemo(() => {
@@ -503,13 +516,14 @@ const Index = () => {
     [applyFilter]
   );
 
-  // a city is shown across every year
+  // a place is shown in the year it was picked in (or in every year), with
+  // every sport; picking it again lets it go
   const changeCity = useCallback(
     (city: string) =>
       applyFilter(
         filterRef.current.city === city
           ? { ...filterRef.current, city: null }
-          : { year: 'Total', type: null, city }
+          : { year: filterRef.current.year, type: null, city }
       ),
     [applyFilter]
   );
@@ -796,17 +810,28 @@ const Index = () => {
             themeKey={themeChangeCounter}
           />
           {filter.year === 'Total' ? (
-            <Places city={filter.city} onSelect={changeCity} />
+            <Places places={places} city={filter.city} onSelect={changeCity} />
           ) : (
-            <section className="px-5 pb-5">
-              <h2 className="eyebrow pb-2">{t('日历', 'Calendar')}</h2>
-              <CalendarHeatmap
-                year={filter.year}
-                days={dayTotals}
-                selected={pickedDay}
-                onSelect={selectDay}
-              />
-            </section>
+            <>
+              <section className="px-5 pb-5">
+                <h2 className="eyebrow pb-2">{t('日历', 'Calendar')}</h2>
+                <CalendarHeatmap
+                  year={filter.year}
+                  days={dayTotals}
+                  selected={pickedDay}
+                  onSelect={selectDay}
+                />
+              </section>
+              {/* a year spent in one place has nothing to pick from */}
+              {Object.keys(places.cities).length > 1 && (
+                <Places
+                  key={filter.year}
+                  places={places}
+                  city={filter.city}
+                  onSelect={changeCity}
+                />
+              )}
+            </>
           )}
           <ActivityFeed
             activities={spotActivities ?? filteredActivities}

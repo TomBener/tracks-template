@@ -23,7 +23,7 @@ import { isYearPath } from './utils/rememberYear';
 import { hasTravelAccess } from './utils/scope';
 import { loadTravelLinks } from './utils/travel/data';
 import { activityIdFromAddress, isMapPath } from './utils/utils';
-import siteMetadata from './static/site-metadata';
+import siteMetadata from './utils/siteMetadata';
 import { IS_CHINESE, LOADING_TEXT } from './utils/const';
 import '@fontsource-variable/archivo/wdth.css';
 import '@/styles/index.css';

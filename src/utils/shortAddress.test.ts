@@ -20,8 +20,10 @@ describe('shortAddress', () => {
       )
     ).toBe('马萨诸塞州;麻薩諸塞州;麻省, 美国;美國');
     expect(
-      shortAddress('Stephansplatz, Innere Stadt, Wien, 维也纳州, 1010, 奧地利')
-    ).toBe('维也纳州, 奧地利');
+      shortAddress(
+        'Marienplatz, Altstadt-Lehel, München, 巴伐利亚州, 80331, 德国'
+      )
+    ).toBe('巴伐利亚州, 德国');
   });
 
   it('leaves an address with coordinates whole', () => {

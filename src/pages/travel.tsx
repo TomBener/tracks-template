@@ -332,10 +332,12 @@ const Travel = () => {
         revealRef.current = { id: next, how: 'smooth' };
       legRevealRef.current = legNext;
       later(() => {
+        // a journey closed moves nothing: the map stays where it is, and
+        // the year's tab shows every journey again
         if (next !== null) {
-          map.current?.showJourney(next, prev === null);
+          map.current?.showJourney(next);
           if (legNext !== null) map.current?.showLeg(legNext);
-        } else if (prev !== null) map.current?.goBack();
+        }
         if (how !== 'address') writeAddress(next, legNext, now.current.year);
         if (focusBack)
           row?.querySelector<HTMLElement>('button')?.focus({
@@ -459,13 +461,14 @@ const Travel = () => {
   // whole journey, and the address follows (Back undoes it), unless the
   // change came from the address
   const focusLeg = useCallback(
-    (i: number | null, how: 'list' | 'address') => {
+    (i: number | null, how: 'list' | 'map' | 'address') => {
       setLeg(i);
-      if (how === 'address') legRevealRef.current = i;
+      // picked elsewhere than in the list: its row comes into view
+      if (how !== 'list') legRevealRef.current = i;
       later(() => {
         if (i !== null) map.current?.showLeg(i);
         else if (now.current.selected)
-          map.current?.showJourney(now.current.selected, false);
+          map.current?.showJourney(now.current.selected);
         if (how !== 'address')
           writeAddress(now.current.selected, i, now.current.year);
       });
@@ -475,6 +478,11 @@ const Travel = () => {
   // a leg tapped in the list; again, back to the whole journey
   const onLeg = useCallback(
     (i: number) => focusLeg(now.current.leg === i ? null : i, 'list'),
+    [focusLeg]
+  );
+  // the same for one of the open journey's lines tapped on the map
+  const onPickLeg = useCallback(
+    (i: number) => focusLeg(now.current.leg === i ? null : i, 'map'),
     [focusLeg]
   );
 
@@ -547,8 +555,8 @@ const Travel = () => {
       )
     : fog
       ? t(
-          `世界迷雾 · 截至 ${FOG_UNTIL_ZH}`,
-          `Fog of World · to ${FOG_UNTIL_EN}`
+          `世界迷雾 · 截至 ${FOG_UNTIL_ZH}前后`,
+          `Fog of World · to about ${FOG_UNTIL_EN}`
         )
       : open
         ? `${journeyTitle(data, open)} · ${when(open)}`
@@ -581,6 +589,7 @@ const Travel = () => {
             caption={caption}
             onClear={open ? onClear : undefined}
             onPick={onPick}
+            onPickLeg={onPickLeg}
             insets={mapInsets}
             fog={fog}
             fogLegs={fogLegs}

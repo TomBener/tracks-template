@@ -61,9 +61,8 @@
       href="https://tiles.basemaps.cartocdn.com"
       crossorigin
     />
-    <!-- and the boundary tiles' (src/static/boundaries/tiles.json), which
-         the map asks for only once the basemap's style is in -->
-    <link rel="preconnect" href="https://boundaries.example.com" crossorigin />
+    <!-- and the boundary tiles', which the map asks for only once the
+         basemap's style is in: vite.config.ts adds it (preconnectTiles) -->
     <!-- and Mapbox's, when the satellite imagery is picked (map-satellite in
          src/components/ActivityMap/basemap.ts): over it the map shows
          nothing of the basemap until the first images have come -->
@@ -81,9 +80,9 @@
       }
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- for me and friends: keep it out of search results -->
+    <!-- for the owner and friends: keep it out of search results -->
     <meta name="robots" content="noindex, nofollow, noarchive" />
-    <meta name="description" content="Rides, hikes and runs, and journeys between cities, on a map" />
+    <meta name="description" content="Rides, walks, hikes and runs, and journeys between cities, on a map" />
     <title>轨迹</title>
   </head>
   <body>

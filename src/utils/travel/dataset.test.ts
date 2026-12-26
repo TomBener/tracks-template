@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import polyline from '@mapbox/polyline';
 import { describe, expect, it } from 'vitest';
+import exceptions from '@/static/exceptions.json';
 import {
   LEG_COLUMNS,
   PLACE_COLUMNS,
@@ -42,7 +43,7 @@ const PLACES = csv(PLACE_COLUMNS, [
     lon: '121.46900',
   },
   {
-    id: '巴黎',
+    id: 'Paris',
     name_en: 'Paris',
     country: 'FR',
     lat: '48.85661',
@@ -159,16 +160,33 @@ describe('buildDataset', () => {
 
   it('names a place abroad in English, whatever its label', () => {
     const { data, errors } = build(
-      [leg({ to: '巴黎' })],
-      PLACES.replace('巴黎,,Paris', '巴黎,巴黎,Paris')
+      [leg({ to: 'Paris' })],
+      PLACES.replace('Paris,,Paris', 'Paris,巴黎,Paris')
     );
     expect(errors).toEqual([]);
-    expect(data.places['巴黎'].name).toBe('Paris');
+    expect(data.places['Paris'].name).toBe('Paris');
     expect(data.places['杭州'].name).toBe('杭州');
   });
 
+  it('wants the id of a place abroad in English', () => {
+    const { errors } = build([], PLACES.replace('Paris,,', '巴黎,,'));
+    expect(errors).toEqual([
+      'places.csv 第 5 行：国外地点的 id「巴黎」要用英文，如 Boston',
+    ]);
+  });
+
+  it('wants a station abroad in English', () => {
+    const { errors } = build([
+      leg({ to: 'Paris', from_station: '杭州东站', to_station: '巴黎北站' }),
+    ]);
+    expect(errors).toContain(
+      'legs.csv 第 2 行：to_station「巴黎北站」在国外，要用英文，如 Boston Logan BOS'
+    );
+    expect(errors.join()).not.toContain('杭州东站');
+  });
+
   it('gives a place in the US its state, and no other place one', () => {
-    // a state round 波士顿, and one round 巴黎, which isn't in the US
+    // a state round Boston, and one round Paris, which isn't in the US
     const square = (lon: number, lat: number) => [
       polyline.encode(
         [
@@ -183,14 +201,14 @@ describe('buildDataset', () => {
     ];
     const places = csv(PLACE_COLUMNS, [
       {
-        id: '波士顿',
+        id: 'Boston',
         name_en: 'Boston',
         country: 'US',
         lat: '42.35883',
         lon: '-71.05783',
       },
       {
-        id: '巴黎',
+        id: 'Paris',
         name_en: 'Paris',
         country: 'FR',
         lat: '48.85661',
@@ -206,13 +224,13 @@ describe('buildDataset', () => {
       ],
     });
     const { data, errors } = buildDataset({
-      legs: csv(LEG_COLUMNS, [leg({ from: '波士顿', to: '巴黎' })]),
+      legs: csv(LEG_COLUMNS, [leg({ from: 'Boston', to: 'Paris' })]),
       places,
       states,
     });
     expect(errors).toEqual([]);
-    expect(data.places['波士顿'].state).toBe('US-MA');
-    expect(data.places['巴黎'].state).toBeUndefined();
+    expect(data.places['Boston'].state).toBe('US-MA');
+    expect(data.places['Paris'].state).toBeUndefined();
   });
 
   it("finds a ride's activity by its day and the places it passes", () => {
@@ -299,6 +317,48 @@ describe('buildDataset', () => {
         end: '2024-05-03',
       },
     ]);
+  });
+
+  // an e-bike off the metro is a vehicle's leg, but its ride may have been
+  // recorded: then it is drawn along it, as a ride is; a bike ride that day
+  // is not its record
+  it("draws an e-bike's leg along that day's e-bike ride, when there is one", () => {
+    const ride = (id: number, type: string, day: string) => ({
+      activity_id: id,
+      type,
+      start_date_local: `${day} 12:00:00`,
+      distance: 1700,
+      summary_polyline: polyline.encode([
+        [30.25, 120.2],
+        [31.23, 121.47],
+      ]),
+    });
+    const { data, errors } = buildDataset({
+      legs: csv(LEG_COLUMNS, [
+        leg({ mode: '电动车' }),
+        leg({ journey: '2024-bike', date: '2024-05-02', mode: '电动车' }),
+        leg({ journey: '2024-none', date: '2024-05-03', mode: '电动车' }),
+      ]),
+      places: PLACES,
+      activities: JSON.stringify([
+        ride(1, 'EBikeRide', '2024-05-01'),
+        ride(2, 'Ride', '2024-05-02'),
+      ]),
+    });
+    expect(errors).toEqual([]);
+    const byDay = Object.fromEntries(data.legs.map((l) => [l.date, l]));
+    expect(byDay['2024-05-01'].activity).toBe(1);
+    expect(byDay['2024-05-01'].track).toBeDefined();
+    expect(byDay['2024-05-01'].km).toBe(2);
+    expect(byDay['2024-05-02'].activity).toBeUndefined();
+    expect(byDay['2024-05-03'].track).toBeUndefined();
+  });
+
+  // an e-bike's leg joins a station to where one stays; a round on one and
+  // back is a ride, written 骑行 and asked what a ride is asked
+  it("does not take an e-bike's leg round and back to where it set out", () => {
+    const { errors } = build([leg({ mode: '电动车', to: '杭州' })]);
+    expect(errors).toEqual(['legs.csv 第 2 行：出发地和目的地是同一个地方']);
   });
 
   it("takes a leg's time to tell that day's rides apart", () => {
@@ -459,7 +519,7 @@ describe('buildDataset', () => {
     expect([there.km, back.km]).toEqual([150, 150]);
   });
 
-  it('takes an operator only for a flight, and no number for a bus', () => {
+  it('takes an operator only for a flight, and no number for a bus, a metro or a motorbike', () => {
     const { errors } = build([
       leg({ number: 'G1234', carrier: '中国铁路' }),
       leg({
@@ -477,10 +537,26 @@ describe('buildDataset', () => {
         number: 'CA123',
         carrier: '中国国际航空',
       }),
+      leg({
+        date: '2024-05-04',
+        from: '成都',
+        to: '上海',
+        mode: '地铁',
+        number: '1 号线',
+      }),
+      leg({
+        date: '2024-05-05',
+        from: '上海',
+        to: '杭州',
+        mode: '摩托车',
+        number: 'M1',
+      }),
     ]);
     expect(errors).toEqual([
       'legs.csv 第 2 行：carrier「中国铁路」只写航班的航空公司，火车的运营方不写',
       'legs.csv 第 3 行：number「US0260」不写汽车的班次',
+      'legs.csv 第 5 行：number「1 号线」不写地铁的线路',
+      'legs.csv 第 6 行：number「M1」不写摩托车的班次',
     ]);
   });
 
@@ -495,7 +571,7 @@ describe('buildDataset', () => {
     expect(errors).toEqual([
       'legs.csv 第 2 行：date「2024-13-01」应是 YYYY-MM-DD 格式的日期',
       'legs.csv 第 3 行：time「8:00」应写成 14:35 或「约 14:35」',
-      'legs.csv 第 4 行：mode「马车」应是 飞机、火车、汽车、轮渡、骑行、步行 之一',
+      'legs.csv 第 4 行：mode「马车」应是 飞机、火车、地铁、汽车、摩托车、电动车、轮渡、骑行、步行 之一',
       'legs.csv 第 5 行：目的地 to「北京」不在 places.csv 里',
       'legs.csv 第 6 行：出发地和目的地是同一个地方',
     ]);
@@ -615,8 +691,9 @@ describe('src/static/travel/*.csv', () => {
   it('has no errors', () => {
     expect(errors).toEqual([]);
   });
-  // ?lang=en: every place, station, airline and city the page shows has an
-  // English name (places.csv's name_en, names.csv)
+  // ?lang=en: every place, station and airline the page shows, and each
+  // city search finds a place by, has an English name (places.csv's
+  // name_en, names.csv)
   // a label abroad would go unused: the page shows name_en
   it('leaves the label empty for each place abroad', () => {
     const labelled = readTable(read('places'))
@@ -631,6 +708,9 @@ describe('src/static/travel/*.csv', () => {
     for (const p of Object.values(data.places)) {
       if (!p.nameEn || cjk.test(p.nameEn)) missing.add(p.id);
       if (p.city && !p.cityEn) missing.add(p.city);
+      // a point shown by its city, named by its own under its legs (ownName)
+      if (!p.name.startsWith(p.id) && cjk.test(p.id) && !data.names?.[p.id])
+        missing.add(p.id);
     }
     for (const leg of data.legs)
       for (const text of [leg.fromStation, leg.toStation, leg.carrier])
@@ -662,16 +742,15 @@ describe('src/static/travel/*.csv', () => {
     }
   });
   // places only, one start and one destination; the start is where the
-  // first leg leaves, and the destination is a place on the way, or the
-  // city one lies in (杭州 → 成都, a stay at 都江堰)
+  // first leg leaves, and the destination a place on the way, where the
+  // journey went, not the city it lies in (杭州 → 都江堰, not 杭州 → 成都)
   it('titles each journey 起点 → 目的地', () => {
     const short = (id: string) => data.places[id].name.replace(/（.*）$/, '');
     for (const j of data.journeys) {
       const ends = j.title.split(' → ');
       expect(ends, j.id).toHaveLength(2);
       expect(ends[0], j.id).toBe(short(j.route[0]));
-      const on = j.route.flatMap((id) => [short(id), data.places[id].city]);
-      expect(on, j.id).toContain(ends[1]);
+      expect(j.route.map(short), j.id).toContain(ends[1]);
     }
   });
   // a station is its name alone: 南京南站, Back Bay, not what is beside it in
@@ -740,22 +819,90 @@ describe('src/static/travel/*.csv', () => {
       );
     }
   });
-  // a short ride or walk is left out (a stroll from the station to the
-  // restaurant): every one is 3.5 km or more, which rounds to 4
-  it('leaves out the rides and walks under 3.5 km', () => {
-    for (const leg of routed.data.legs)
-      if (leg.track)
-        expect(leg.km, `${leg.date} ${leg.from}`).toBeGreaterThanOrEqual(4);
+  // Every ride and walk is drawn along its record. The few with none, from
+  // before there was a device to keep one, are listed by day and places
+  // under "unrecorded" in src/static/exceptions.json ("2014-10-01 成都 →
+  // 都江堰"). Any other without one was not synced yet, or has its places
+  // off its route: it would be drawn as a straight line, and pass the
+  // checks around this one unmeasured.
+  it('finds the record of every ride and walk, but for the listed ones', () => {
+    const without = routed.data.legs
+      .filter(
+        (leg) =>
+          (leg.mode === '骑行' || leg.mode === '步行') &&
+          leg.activity === undefined
+      )
+      .map((leg) => `${leg.date} ${leg.from} → ${leg.to}`);
+    expect(without).toEqual(exceptions.unrecorded);
   });
-  // a city is one point, where every train, flight and bus to it goes;
-  // another point in it, named after it (新南门 for 成都), is only where a
-  // ride or walk starts or ends: its route's end, to meet the lines there,
-  // or, with no record, the place it went from or to
-  it('gives a city one point, and others only where a ride or walk starts or ends', () => {
+  // a short ride or walk is left out (a stroll from the station to the
+  // restaurant): every one is 3 km or more, as its record measures it. One
+  // from a train, bus or ferry to another is there to join them, and stays
+  // however short (off the train, a walk to the coach station). One round
+  // and back to where it set out (the train up a mountain, a walk on top,
+  // the train down) is kept too, taking the route on a little further, but
+  // at 3 km as the rest: the trains join without it. One from where the ride
+  // or walk before it ended to a vehicle joins those two as well (a walk to
+  // the hotel one day, a short one from it to the metro the next). An
+  // e-bike's leg is a vehicle's, not a ride's: never measured,
+  // though drawn along its record when it has one.
+  it('leaves out the rides and walks under 3 km, but not one that joins a vehicle to what came before', () => {
     const { data } = routed;
+    const metres = new Map(
+      (
+        JSON.parse(
+          readFileSync(
+            new URL('../../static/activities.json', import.meta.url),
+            'utf8'
+          )
+        ) as { activity_id: number; distance: number }[]
+      ).map((a) => [a.activity_id, a.distance])
+    );
+    // a record cut in two for two legs: each leg's own share
+    const uses = new Map<number, number>();
+    for (const leg of data.legs)
+      if (leg.activity !== undefined)
+        uses.set(leg.activity, (uses.get(leg.activity) ?? 0) + 1);
+    const own = (i: number) => ['骑行', '步行'].includes(data.legs[i].mode);
+    const vehicle = (i: number | undefined) => i !== undefined && !own(i);
+    // a ride or walk drawn along its record: the next leg starts at its end
+    const tracked = (i: number | undefined) =>
+      i !== undefined && own(i) && data.legs[i].activity !== undefined;
+    for (const j of data.journeys)
+      j.legs.forEach((i, k) => {
+        const leg = data.legs[i];
+        if (leg.activity === undefined || !own(i)) return;
+        const [before, after] = [j.legs[k - 1], j.legs[k + 1]];
+        if (
+          leg.from !== leg.to &&
+          (vehicle(before) || tracked(before)) &&
+          vehicle(after)
+        )
+          return;
+        const km =
+          uses.get(leg.activity) === 1
+            ? metres.get(leg.activity)! / 1000
+            : leg.km;
+        expect(km, `${leg.date} ${leg.from}`).toBeGreaterThanOrEqual(3);
+      });
+  });
+  // a city is one point, where every train, flight and bus from another
+  // city goes; another point in it, named after it (新南门 for 成都), is only
+  // where a hop within the place starts or ends: a ride or walk (its route's
+  // end, to meet the lines there, or, with no record, the place it went from
+  // or to), or a ferry or bus between two points of the one place (a town's
+  // station across the lake)
+  it('gives a city one point, and others only where a hop within it starts or ends', () => {
+    const { data } = routed;
+    const name = (id: string) => data.places[id].name;
     const ends = new Set(
       data.legs
-        .filter((leg) => leg.mode === '骑行' || leg.mode === '步行')
+        .filter(
+          (leg) =>
+            leg.mode === '骑行' ||
+            leg.mode === '步行' ||
+            name(leg.from) === name(leg.to)
+        )
         .flatMap((leg) => [leg.from, leg.to])
     );
     const points = new Map<string, string[]>();
@@ -767,17 +914,25 @@ describe('src/static/travel/*.csv', () => {
         `${name}: ${ids.join('、')}`
       ).toBeLessThanOrEqual(1);
   });
-  // a trip within one prefecture-level city is left out; abroad each
-  // place counts as its own city
-  it('takes each journey across two cities at least', () => {
-    for (const j of data.journeys) {
-      const cities = new Set(
-        j.legs
-          .flatMap((i) => [data.legs[i].from, data.legs[i].to])
-          .map((id) => data.places[id].region?.city ?? data.places[id].name)
-      );
-      expect(cities.size, j.id).toBeGreaterThan(1);
-    }
+  // what is a journey is a matter of what the trip was for, not of the map
+  // (a ride to a town of the same city may be one): this only catches one
+  // put in by mistake, a trip that never got 20 km from where it set out.
+  // The nearer ones chosen to be kept are listed by id under "near" in
+  // src/static/exceptions.json.
+  it('takes each journey 20 km from where it starts, but for the listed ones', () => {
+    const near = data.journeys
+      .filter((j) => {
+        const start = data.places[data.legs[j.legs[0]].from];
+        const farthest = Math.max(
+          ...j.legs.map((i) => {
+            const to = data.places[data.legs[i].to];
+            return distanceKm([start.lat, start.lon], [to.lat, to.lon]);
+          })
+        );
+        return farthest < 20;
+      })
+      .map((j) => j.id);
+    expect(near).toEqual(exceptions.near);
   });
   it('keeps each journey within a sensible span', () => {
     for (const j of data.journeys) {

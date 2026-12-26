@@ -4,3 +4,4 @@ pnpm-lock.yaml
 src/static/boundaries/units.json
 src/static/boundaries/states.json
 src/static/boundaries/zone.json
+src/static/boundaries/report.json

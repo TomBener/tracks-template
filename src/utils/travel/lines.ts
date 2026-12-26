@@ -18,6 +18,35 @@ const bulgeOf = (km: number, before: number) => {
 };
 
 /**
+ * For each leg drawn from place to place, the ride or walk next to it in
+ * its journey whose route its line meets: `from` where that route ends,
+ * `to` where it starts. None for an end drawn to its place's coordinates,
+ * and none for a ride or walk drawn along its own route.
+ */
+export function routesMet(data: Dataset): { from?: number; to?: number }[] {
+  const met = data.legs.map((): { from?: number; to?: number } => ({}));
+  for (const { legs } of data.journeys)
+    legs.forEach((i, k) => {
+      const leg = data.legs[i];
+      if (leg.track) return;
+      const [before, after] = [legs[k - 1], legs[k + 1]];
+      if (
+        before !== undefined &&
+        data.legs[before].track &&
+        data.legs[before].to === leg.from
+      )
+        met[i].from = before;
+      if (
+        after !== undefined &&
+        data.legs[after].track &&
+        data.legs[after].from === leg.to
+      )
+        met[i].to = after;
+    });
+  return met;
+}
+
+/**
  * Each leg's line, from where it leaves. A ride or walk with its activity
  * goes along that activity's route, and the legs before and after it in
  * its journey meet that route where it starts and ends, which may be a few
@@ -35,17 +64,15 @@ export function legLines(data: Dataset): LatLon[][] {
   const routes = data.legs.map((leg) =>
     leg.track ? (polyline.decode(leg.track) as LatLon[]) : undefined
   );
-  const starts = data.legs.map((leg) => at(leg.from));
-  const ends = data.legs.map((leg) => at(leg.to));
-  for (const { legs } of data.journeys)
-    legs.forEach((i, k) => {
-      const [before, after] = [legs[k - 1], legs[k + 1]];
-      const into = before === undefined ? undefined : routes[before];
-      const onto = after === undefined ? undefined : routes[after];
-      if (into && data.legs[before].to === data.legs[i].from)
-        starts[i] = into[into.length - 1];
-      if (onto && data.legs[after].from === data.legs[i].to) ends[i] = onto[0];
-    });
+  const met = routesMet(data);
+  const starts = data.legs.map((leg, i) => {
+    const into = met[i].from === undefined ? undefined : routes[met[i].from];
+    return into ? into[into.length - 1] : at(leg.from);
+  });
+  const ends = data.legs.map((leg, i) => {
+    const onto = met[i].to === undefined ? undefined : routes[met[i].to];
+    return onto ? onto[0] : at(leg.to);
+  });
   const trips = new Map<string, number>();
   return data.legs.map((leg, i) => {
     const route = routes[i];
@@ -62,6 +89,61 @@ export function legLines(data: Dataset): LatLon[][] {
       )
     );
   });
+}
+
+/**
+ * The dots for the legs shown, of two kinds, so that every line has one on
+ * each end. A ride or walk drawn along its route has its own on the
+ * route's first and last points (`ends`): where it really began and
+ * stopped. The other legs, drawn from place to place, share their places'
+ * (`spots`), at the place's coordinates; or, where the line meets the
+ * route of a ride or walk, on that route's end: marked by the ride's or
+ * walk's own dot when that is shown too, by a spot of the place there when
+ * it is not (only one mode's legs are shown). So a place that every line
+ * meets on a route has no spot at its coordinates: it would sit beside
+ * the routes (a walk round a village ends 400 m from where it began) and
+ * be read as where they start.
+ */
+export function legDots(
+  data: Dataset,
+  lines: LatLon[][],
+  shown: Iterable<number>
+): {
+  ends: { leg: number; place: string; at: LatLon }[];
+  spots: { place: string; at: LatLon }[];
+} {
+  const met = routesMet(data);
+  const on = new Set(shown);
+  const ends: { leg: number; place: string; at: LatLon }[] = [];
+  const spots = new Map<string, { place: string; at: LatLon }>();
+  for (const i of on) {
+    const leg = data.legs[i];
+    if (leg.track) {
+      const route = lines[i];
+      ends.push(
+        { leg: i, place: leg.from, at: route[0] },
+        { leg: i, place: leg.to, at: route[route.length - 1] }
+      );
+      continue;
+    }
+    const sides: [string, number | undefined, 'end' | 'start'][] = [
+      [leg.from, met[i].from, 'end'],
+      [leg.to, met[i].to, 'start'],
+    ];
+    for (const [place, route, side] of sides) {
+      if (route === undefined) {
+        const { lat, lon } = data.places[place];
+        spots.set(place, { place, at: [lat, lon] });
+      } else if (!on.has(route)) {
+        const at =
+          side === 'start'
+            ? lines[route][0]
+            : lines[route][lines[route].length - 1];
+        spots.set(`${place}\n${at[0]},${at[1]}`, { place, at });
+      }
+    }
+  }
+  return { ends, spots: [...spots.values()] };
 }
 
 export const THUMB_SIZE = 100;

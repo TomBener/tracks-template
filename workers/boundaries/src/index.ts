@@ -8,6 +8,12 @@
 // one the site uses): a build of the same data made again is a version of
 // its own. A version's tiles never change, so browsers and Cloudflare's
 // cache keep them for a year.
+//
+// The builds are china/<version>.pmtiles in the bucket, which publish.sh
+// keeps down to those in use. One put by hand in kept/ stays, for another
+// site on the same Worker (a demo with other countries lit), at
+//
+//   https://boundaries.example.com/kept/<version>/<z>/<x>/<y>.pbf
 import { Compression, PMTiles, type RangeResponse, type Source } from 'pmtiles';
 
 interface Env {
@@ -37,17 +43,17 @@ class R2Source implements Source {
 // the archives this isolate has opened, with their headers and directories
 // cached by PMTiles
 const archives = new Map<string, PMTiles>();
-const archiveOf = (env: Env, version: string) => {
-  let archive = archives.get(version);
+const archiveOf = (env: Env, file: string) => {
+  let archive = archives.get(file);
   if (!archive) {
-    archive = new PMTiles(new R2Source(env.BUCKET, `china/${version}.pmtiles`));
-    archives.set(version, archive);
+    archive = new PMTiles(new R2Source(env.BUCKET, file));
+    archives.set(file, archive);
   }
   return archive;
 };
 
 const TILE =
-  /^\/(\d{4}-\d{2}-\d{2}-[0-9a-f]{8})\/(\d{1,2})\/(\d+)\/(\d+)\.pbf$/;
+  /^\/(kept\/)?(\d{4}-\d{2}-\d{2}-[0-9a-f]{8})\/(\d{1,2})\/(\d+)\/(\d+)\.pbf$/;
 const CORS = { 'Access-Control-Allow-Origin': '*' };
 
 export default {
@@ -72,14 +78,15 @@ export default {
     const cached = await cache.match(key);
     if (cached) return cached;
 
-    const [, version, z, x, y] = match;
-    const archive = archiveOf(env, version);
+    const [, kept, version, z, x, y] = match;
+    const file = `${kept ?? 'china/'}${version}.pmtiles`;
+    const archive = archiveOf(env, file);
     let header;
     try {
       header = await archive.getHeader();
     } catch {
       // no such version (yet): don't keep the failure
-      archives.delete(version);
+      archives.delete(file);
       return new Response('No such version', { status: 404, headers: CORS });
     }
     const headers = new Headers({

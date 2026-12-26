@@ -160,17 +160,18 @@ const ACTIVITIES_JSON = new URL('./src/static/activities.json', import.meta.url)
   .pathname;
 const PLACES_CSV = new URL('./src/static/travel/places.csv', import.meta.url)
   .pathname;
+const LEGS_CSV = new URL('./src/static/travel/legs.csv', import.meta.url)
+  .pathname;
 interface RawActivity {
   activity_id: number;
   distance: number;
   start_date_local: string;
   location_country?: string | null;
   summary_polyline?: string | null;
-  // the sync's, which the page doesn't read: the start in UTC, where it
-  // came from, and a streak the page counts itself (src/utils/stats.ts)
+  // the sync's, which the page doesn't read: the start in UTC and where it
+  // came from
   start_date?: string;
   source?: string;
-  streak?: number;
 }
 // where every route of every year went (src/utils/routeLights.ts)
 const footprint = (routes: Record<string, Record<number, string>>) => {
@@ -253,7 +254,13 @@ const splitActivities = (): Plugin => {
   // read once for the six modules, and again when a file it reads changes
   let last: { stamp: string; split: ReturnType<typeof split> } | null = null;
   const read = () => {
-    const stamp = [ACTIVITIES_JSON, PLACES_CSV, UNITS_JSON, STATES_JSON]
+    const stamp = [
+      ACTIVITIES_JSON,
+      PLACES_CSV,
+      LEGS_CSV,
+      UNITS_JSON,
+      STATES_JSON,
+    ]
       .map((file) => (fs.existsSync(file) ? fs.statSync(file).mtimeMs : 0))
       .join();
     if (last?.stamp !== stamp) last = { stamp, split: split() };
@@ -266,6 +273,7 @@ const splitActivities = (): Plugin => {
     const routes: Record<string, Record<number, string>> = {};
     const found = startCities(all, {
       places: fs.readFileSync(PLACES_CSV, 'utf8'),
+      legs: fs.readFileSync(LEGS_CSV, 'utf8'),
       states: readStates(),
       units: readUnits(),
     });
@@ -277,7 +285,6 @@ const splitActivities = (): Plugin => {
         location_country,
         start_date: _utc,
         source: _source,
-        streak: _streak,
         ...activity
       }) => {
         if (summary_polyline) {
@@ -370,6 +377,7 @@ const splitActivities = (): Plugin => {
         return;
       this.addWatchFile(ACTIVITIES_JSON);
       this.addWatchFile(PLACES_CSV);
+      this.addWatchFile(LEGS_CSV);
       this.addWatchFile(UNITS_JSON);
       if (fs.existsSync(STATES_JSON)) this.addWatchFile(STATES_JSON);
       const { meta, routes, addresses, latest } = read();
@@ -711,12 +719,40 @@ const preloadFont = (): Plugin => {
 };
 
 // https://vitejs.dev/config/
+// The boundary tiles' server (src/static/boundaries/tiles.json, each site
+// its own): a preconnect beside index.html's, as the map asks for the tiles
+// only once the basemap's style is in.
+const preconnectTiles = (): Plugin => ({
+  name: 'preconnect-tiles',
+  transformIndexHtml() {
+    const { tiles } = JSON.parse(
+      fs.readFileSync(
+        new URL('./src/static/boundaries/tiles.json', import.meta.url),
+        'utf8'
+      )
+    ) as { tiles?: string };
+    if (!tiles) return;
+    return [
+      {
+        tag: 'link',
+        attrs: {
+          rel: 'preconnect',
+          href: new URL(tiles).origin,
+          crossorigin: true,
+        },
+        injectTo: 'head',
+      },
+    ];
+  },
+});
+
 export default defineConfig({
   plugins: [
     splitActivities(),
     fogOfWorld(),
     travelData(),
     preloadFont(),
+    preconnectTiles(),
     react(),
     tailwindcss(),
     svgr({

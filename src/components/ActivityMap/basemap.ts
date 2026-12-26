@@ -181,13 +181,46 @@ export function localizeLabels(map: MapboxMap) {
 
 // Labels for places smaller than a town wait for a closer zoom than
 // Carto's styles give them: over a city, they write the name of every
-// village and community, a carpet of grey text under the routes. Towns,
-// districts and cities keep their zooms.
+// village and community, a carpet of grey text under the routes. Districts
+// and cities keep their zooms.
 const MIN_ZOOM: Record<string, number> = {
   place_villages: 13,
   place_hamlet: 14,
   place_suburbs: 14,
 };
+// Town names stay on closer in than Carto's styles keep them (to zoom 14):
+// a leg opened on the travel page is framed up to zoom 15, where only its
+// villages were named, not the towns it went between.
+const MAX_ZOOM: Record<string, number> = {
+  place_town: 17,
+};
+
+// The names of places, cities to neighbourhoods, which Carto's styles
+// write over the point they name, from zoom 8 on
+const NAME_ON_POINT = /^place_(city_r\d|town|villages|suburbs|hamlet)$/;
+
+/**
+ * The travel map's dots sit on the places they mark, often a town or a
+ * city, whose name the style writes right over that point: the dot, and
+ * the lines that end at it, hid the middle of the name. The names go just
+ * under their points instead, so that a dot sits over its name.
+ *
+ * A city's name from zoom 4 to 8 stays as Carto's styles write it, ending
+ * at a small dot of its own, to the left of it. Under the point it was no
+ * better: by a city with no dot of ours the gap that clears our dots
+ * looked loose, and a line going south crossed the name. Where our dot is
+ * on the city's own point it covers the name's last character.
+ *
+ * Kept through a recolouring (recolorBasemap changes no layout); run again
+ * after a style loads.
+ */
+export function namesUnderPoints(map: MapboxMap) {
+  map.getStyle()?.layers?.forEach(({ id }) => {
+    if (!NAME_ON_POINT.test(id)) return;
+    map.setLayoutProperty(id, 'text-anchor', 'top');
+    map.setLayoutProperty(id, 'text-offset', [0, 0.8]);
+  });
+}
 
 // Nature reserves and national parks aren't drawn at all: the big ones
 // (羌塘, 珠峰, 三江源) showed through the lit regions as paler patches, and
@@ -241,9 +274,16 @@ export function tuneBasemap(map: MapboxMap, dark: boolean, satellite = false) {
 
   style.layers.forEach((layer) => {
     const { id, type } = layer;
-    if (id in MIN_ZOOM) {
-      const { maxzoom } = layer as { maxzoom?: number };
-      map.setLayerZoomRange(id, MIN_ZOOM[id], maxzoom ?? 24);
+    if (id in MIN_ZOOM || id in MAX_ZOOM) {
+      const { minzoom, maxzoom } = layer as {
+        minzoom?: number;
+        maxzoom?: number;
+      };
+      map.setLayerZoomRange(
+        id,
+        MIN_ZOOM[id] ?? minzoom ?? 0,
+        MAX_ZOOM[id] ?? maxzoom ?? 24
+      );
     }
     if (type === 'line' && /^(rail|tunnel_rail|aeroway)/.test(id)) {
       paint(id, 'line-opacity', 0.3);

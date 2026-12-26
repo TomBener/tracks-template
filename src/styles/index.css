@@ -31,14 +31,28 @@
  *                       caption and buttons): the page's background, seen
  *                       through, over a blur of the map (.glass)
  *   --panel-w           the width of the panel that floats over the map
- *   --color-mode-*      the travel page's six ways of getting about (plane,
- *                       train, road, ferry, bike, walk): the dataviz reference
- *                       palette, checked for colour-blind separation in
- *                       both themes; walk, the one with no vehicle, is a
- *                       neutral grey, apart from the five hues for normal
- *                       vision (it nears bike for deutans: its legend row
- *                       and the leg's mode, written, tell them apart); its
- *                       map and panel read them
+ *   --color-mode-*      the travel page's nine ways of getting about (plane,
+ *                       train, metro, road, motorbike, ebike, ferry, bike,
+ *                       walk): the
+ *                       dataviz
+ *                       reference palette, checked for colour-blind
+ *                       separation in both themes; walk, the one with no
+ *                       vehicle, is a neutral grey, apart from the five hues
+ *                       for normal vision (it nears bike for deutans: its
+ *                       legend row and the leg's mode, written, tell them
+ *                       apart); metro, added later, is a deep violet, the hue
+ *                       farthest from the other six (OKLab ΔE >= 17, and
+ *                       >= 9 for protans and deutans, in both themes);
+ *                       motorbike, added after it, a plum, the farthest hue
+ *                       left (ΔE >= 16 dark, 14 light, under the floor of
+ *                       15: its legend row and the leg's mode, written, tell
+ *                       it from bike and metro); ebike, the ninth, a lime
+ *                       on the dark theme (ΔE >= 21, 14 for deutans) and,
+ *                       no light hue reading on the light one, a dark green
+ *                       there (ΔE 20 from road; 8 from train for protans
+ *                       and deutans, under their floor of 9: the legend
+ *                       and the written mode again); its map and panel
+ *                       read them
  *
  * Tailwind's brand utilities (text-brand, bg-brand ...) are accent-ink.
  * The map reads --color-bg and --color-surface (route casing, 3D fog), and
@@ -65,7 +79,10 @@
 
   --color-mode-plane: #3987e5;
   --color-mode-train: #d95926;
+  --color-mode-metro: #7438f0;
   --color-mode-road: #199e70;
+  --color-mode-motorbike: #984870;
+  --color-mode-ebike: #a4d82c;
   --color-mode-ferry: #c98500;
   --color-mode-bike: #d064be;
   --color-mode-walk: #9aa2b1;
@@ -96,7 +113,10 @@
       0 24px 60px -20px rgb(45 35 15 / 0.28), 0 2px 8px rgb(45 35 15 / 0.08);
     --color-mode-plane: #2a78d6;
     --color-mode-train: #9d0715;
+    --color-mode-metro: #5a14d0;
     --color-mode-road: #009764;
+    --color-mode-motorbike: #703870;
+    --color-mode-ebike: #085634;
     --color-mode-ferry: #c26904;
     --color-mode-bike: #b03a9e;
     --color-mode-walk: #7c8494;
@@ -121,7 +141,10 @@
     0 24px 60px -20px rgb(45 35 15 / 0.28), 0 2px 8px rgb(45 35 15 / 0.08);
   --color-mode-plane: #2a78d6;
   --color-mode-train: #9d0715;
+  --color-mode-metro: #5a14d0;
   --color-mode-road: #009764;
+  --color-mode-motorbike: #703870;
+  --color-mode-ebike: #085634;
   --color-mode-ferry: #c26904;
   --color-mode-bike: #b03a9e;
   --color-mode-walk: #7c8494;
@@ -145,7 +168,10 @@
     0 24px 60px -18px rgb(0 0 0 / 0.6), 0 2px 10px rgb(0 0 0 / 0.28);
   --color-mode-plane: #3987e5;
   --color-mode-train: #d95926;
+  --color-mode-metro: #7438f0;
   --color-mode-road: #199e70;
+  --color-mode-motorbike: #984870;
+  --color-mode-ebike: #a4d82c;
   --color-mode-ferry: #c98500;
   --color-mode-bike: #d064be;
   --color-mode-walk: #9aa2b1;

@@ -30,7 +30,7 @@ export const loadAddresses = () =>
 
 /**
  * What an activity is found by: its name, its kind (骑行, Ride), the day
- * (2026-08-22), where it starts as its row says and as its address has it
+ * (2024-04-03), where it starts as its row says and as its address has it
  * (the whole address, a street or a campus, once loaded), the cities its
  * route passes through, and a ride's bike.
  */

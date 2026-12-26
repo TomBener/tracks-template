@@ -97,7 +97,7 @@ const inBox = ({ bbox }: Outline, x: number, y: number) =>
   x >= bbox[0] && x <= bbox[2] && y >= bbox[1] && y <= bbox[3];
 
 // how far off every shape a place may lie and still count as in the
-// nearest, in degrees (about 20 km): an island the shapes leave out (嵊泗)
+// nearest, in degrees (about 20 km): an island the shapes leave out
 const NEAR = 0.2;
 
 /** Of the shapes given, the one with a corner nearest the point, within

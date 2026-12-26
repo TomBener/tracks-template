@@ -30,3 +30,8 @@ route.svg
 # what cf builds and keeps for the boundary tiles' Worker
 /workers/boundaries/.cloudflare
 /workers/boundaries/.wrangler
+
+# what the vercel CLI keeps: the link to the project and its tokens (it adds
+# these two lines itself when they are not here)
+.vercel
+.env*

@@ -1,5 +1,5 @@
 // Compares a build's report ($BOUNDARIES_WORK/out/report.json) with the one
-// published last (scripts/boundaries/report.json), before anything is
+// published last (src/static/boundaries/report.json), before anything is
 // uploaded. A broken build or an edit gone wrong in OpenStreetMap shows as
 // a province, city or US state gone or new, an area much changed, or lines
 // lost: the borders and China's province lines are the tiles' own, the
@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 const ROOT = new URL('../../', import.meta.url);
 const WORK = process.env.BOUNDARIES_WORK ?? new URL('.boundaries', ROOT).pathname;
-const LAST = new URL('scripts/boundaries/report.json', ROOT);
+const LAST = new URL('src/static/boundaries/report.json', ROOT);
 const now = JSON.parse(readFileSync(`${WORK}/out/report.json`, 'utf8'));
 
 const problems = [];

@@ -6,12 +6,12 @@ import CalendarHeatmap from '@/components/Panel/CalendarHeatmap';
 import YearTabs from '@/components/Panel/YearTabs';
 import CumulativeChart from '@/components/Summary/CumulativeChart';
 import Bikes from '@/components/Summary/Bikes';
-import LongRoutes, {
-  isLongRoute,
-  LONG_ROUTE,
-} from '@/components/Summary/LongRoutes';
 import MonthlyChart from '@/components/Summary/MonthlyChart';
 import Records from '@/components/Summary/Records';
+import RouteGrid, {
+  ROUTE_VIEW,
+  type RouteView,
+} from '@/components/Summary/RouteGrid';
 import SportTable from '@/components/Summary/SportTable';
 import { HourChart, MonthChart } from '@/components/Summary/TimeCharts';
 import WeeklyMatrix from '@/components/Summary/WeeklyMatrix';
@@ -25,7 +25,7 @@ import {
   showYear,
   yearInAddress,
 } from '@/utils/rememberYear';
-import { DIST_UNIT, ELEV_UNIT, M_TO_DIST } from '@/utils/utils';
+import { DIST_UNIT, ELEV_UNIT, hasRoute } from '@/utils/utils';
 import {
   formatDistance,
   formatElevation,
@@ -36,20 +36,20 @@ import {
 } from '@/utils/stats';
 
 const wholeNumber = (v: number) => Math.round(v).toLocaleString();
-// "10 km", or "6.2 mi"
-const longFrom = `${+(LONG_ROUTE / M_TO_DIST).toFixed(1)} ${DIST_UNIT}`;
 
-// The year picked and how far down the page is, kept in the page's history
-// entry: Back or Forward to the page, e.g. from an activity opened on the
-// map, shows it as it was left. A visit by a link or a tab starts afresh.
+// The year picked, how far down the page is, and how the routes are shown,
+// kept in the page's history entry: Back or Forward to the page, e.g. from an
+// activity opened on the map, shows it as it was left. A visit by a link or a
+// tab starts afresh.
 interface Kept {
   year: string;
   y: number;
+  routes: RouteView;
 }
 const readKept = (): Kept | null => {
   const kept = window.history.state?.summary;
   return typeof kept?.year === 'string' && typeof kept?.y === 'number'
-    ? kept
+    ? { year: kept.year, y: kept.y, routes: kept.routes ?? ROUTE_VIEW }
     : null;
 };
 const keep = (kept: Kept) => {
@@ -63,7 +63,7 @@ const keep = (kept: Kept) => {
 /**
  * The summary page: every year, or one, in numbers, two charts, its
  * calendar, the hours and months it was active in, its sports, its
- * records and its long routes.
+ * records and its routes.
  */
 const SummaryPage = () => {
   const { activities, years, thisYear, countries } = useActivities();
@@ -83,17 +83,18 @@ const SummaryPage = () => {
     showYear('/summary', year, 'Total');
   }, [year]);
   const all = year === 'Total';
+  const [routeView, setRouteView] = useState(kept?.routes ?? ROUTE_VIEW);
 
   useLayoutEffect(() => {
     if (kept) window.scrollTo(0, kept.y);
   }, [kept]);
   // kept at every click, before the click's own handler runs: a record or
-  // a long route scrolls the page to the top on its way to the map. Kept too
+  // a route scrolls the page to the top on its way to the map. Kept too
   // half a second after a scroll, for leaving by Back and for a reload.
-  const yearRef = useRef(year);
-  yearRef.current = year;
+  const latest = useRef({ year, routes: routeView });
+  latest.current = { year, routes: routeView };
   useEffect(() => {
-    const save = () => keep({ year: yearRef.current, y: window.scrollY });
+    const save = () => keep({ ...latest.current, y: window.scrollY });
     let timer: number | undefined;
     const saveSoon = () => {
       window.clearTimeout(timer);
@@ -107,11 +108,16 @@ const SummaryPage = () => {
       window.removeEventListener('scroll', saveSoon);
     };
   }, []);
-  // and at every year picked, for leaving by Back
+  // and at every year picked, sport picked or group folded, for leaving by
+  // Back
   const changeYear = (picked: string) => {
     rememberYear(picked);
     setYear(picked);
-    keep({ year: picked, y: window.scrollY });
+    keep({ year: picked, y: window.scrollY, routes: routeView });
+  };
+  const changeRouteView = (view: RouteView) => {
+    setRouteView(view);
+    keep({ year, y: window.scrollY, routes: view });
   };
 
   const shown = useMemo(
@@ -123,7 +129,7 @@ const SummaryPage = () => {
   );
   const totals = useMemo(() => totalsFor(shown), [shown]);
   const types = useMemo(() => totalsByType(shown), [shown]);
-  const longRoutes = useMemo(() => shown.filter(isLongRoute), [shown]);
+  const routes = useMemo(() => shown.filter(hasRoute), [shown]);
   const bikes = useMemo(() => totalsByBike(shown), [shown]);
   const spans = useMemo(() => bikeSpans(activities), [activities]);
   // the year picked, day by day; every year is week by week (WeeklyMatrix)
@@ -269,22 +275,28 @@ const SummaryPage = () => {
             </Card>
           </div>
 
-          {/* only when one of the user's own bikes was ridden */}
+          {/* only when one of the site's own bikes was ridden */}
           {bikes.some(({ bike }) => bike.key !== 'other') && (
             <Card title={t('自行车', 'Bikes')}>
               <Bikes bikes={bikes} spans={spans} />
             </Card>
           )}
 
-          {longRoutes.length > 0 && (
+          {routes.length > 0 && (
             <Card
-              title={t('长途路线', 'Long routes')}
+              title={t('路线', 'Routes')}
               note={t(
-                `${longFrom} 以上 · ${longRoutes.length} 次`,
-                `${longFrom} and over · ${longRoutes.length}`
+                `${routes.length.toLocaleString()} 条`,
+                routes.length.toLocaleString()
               )}
             >
-              <LongRoutes routes={longRoutes} year={year} themeKey={themeKey} />
+              <RouteGrid
+                routes={routes}
+                year={year}
+                view={routeView}
+                onView={changeRouteView}
+                themeKey={themeKey}
+              />
             </Card>
           )}
         </div>

@@ -19,19 +19,45 @@ const monthOf = (date: string) =>
     : monthFormat.format(new Date(`${date}T00:00:00Z`));
 
 const NewMark = () => (
-  <span className="ml-1.5 inline-block rounded bg-brand-soft px-1 py-px text-[0.625rem] font-semibold text-brand">
+  <span className="relative -top-px ml-1.5 inline-block rounded bg-brand-soft px-1 align-middle text-[0.625rem] leading-4 font-semibold text-brand">
     {t('新', 'new')}
   </span>
 );
+
+// a country's or place's name, and its mark when it is new: the mark goes
+// with the name's last word (a Chinese name, all of it), so when a long name
+// takes two lines the mark ends the second and never has a line of its own
+const Name = ({ name, isNew }: { name: string; isNew: boolean }) => {
+  const cut = name.lastIndexOf(' ') + 1;
+  return (
+    <td className="px-1 py-2 font-medium">
+      {isNew ? (
+        <>
+          {name.slice(0, cut)}
+          <span className="whitespace-nowrap">
+            {name.slice(cut)}
+            <NewMark />
+          </span>
+        </>
+      ) : (
+        name
+      )}
+    </td>
+  );
+};
 
 const Head = ({ name }: { name: string }) => (
   <thead>
     <tr className="text-left text-xs text-muted">
       <th className="px-1 pb-2 font-medium">{name}</th>
-      <th className="px-1 pb-2 text-right font-medium">
+      {/* the date and count columns as narrow as they can be, so the name
+          has the rest of the row */}
+      <th className="w-px pr-1 pb-2 pl-3 text-right font-medium whitespace-nowrap">
         {t('首次记录', 'Since')}
       </th>
-      <th className="px-1 pb-2 text-right font-medium">{t('次数', 'Trips')}</th>
+      <th className="w-px pr-1 pb-2 pl-3 text-right font-medium whitespace-nowrap">
+        {t('次数', 'Trips')}
+      </th>
     </tr>
   </thead>
 );
@@ -84,11 +110,8 @@ const Places = ({
           <tbody>
             {reached.countries.map((c) => (
               <tr key={c.code} className="border-t border-line">
-                <td className="px-1 py-2 font-medium">
-                  {countryName(c.code)}
-                  {isNew(c.first) && <NewMark />}
-                </td>
-                <td className="px-1 py-2 text-right text-muted">
+                <Name name={countryName(c.code)} isNew={isNew(c.first)} />
+                <td className="px-1 py-2 text-right whitespace-nowrap text-muted">
                   {monthOf(c.first)}
                 </td>
                 <td className="px-1 py-2 text-right">
@@ -104,12 +127,8 @@ const Places = ({
             <tbody>
               {shown.map((p) => (
                 <tr key={p.name} className="border-t border-line">
-                  <td className="max-w-0 px-1 py-2 font-medium">
-                    {/* a long name goes on to a second line, the mark too */}
-                    {placeName(places[p.id])}
-                    {isNew(p.first) && <NewMark />}
-                  </td>
-                  <td className="px-1 py-2 text-right text-muted">
+                  <Name name={placeName(places[p.id])} isNew={isNew(p.first)} />
+                  <td className="px-1 py-2 text-right whitespace-nowrap text-muted">
                     {monthOf(p.first)}
                   </td>
                   <td className="px-1 py-2 text-right">

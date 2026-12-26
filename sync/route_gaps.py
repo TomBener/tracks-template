@@ -22,6 +22,13 @@ import os
 import polyline
 from haversine import Unit, haversine
 
+EXCEPTIONS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+    "src",
+    "static",
+    "exceptions.json",
+)
+
 FOOT = {"Hike", "Run", "Trail Run", "Walk"}
 # faster than the sport could go (m/s)
 GAP_SPEED = {"foot": 3.5, "other": 25.0}
@@ -41,9 +48,14 @@ def _pair(a, b):
 # segment the streams cover with ordinary steps is a straight road.
 SEGMENT_MIN = {"foot": 300.0, "other": 1000.0}
 STEP_GAP_SECONDS = 120
-# Drawn whole all the same, by activity id: e.g. a walk with few GPS points
-# whose long steps were walked along a road.
-KEEP_JOINED = set()
+# Drawn whole all the same, by activity id: the site's own list, with why,
+# under "keepJoined" in src/static/exceptions.json (e.g. a walk with few GPS
+# points whose long steps were walked along a road).
+try:
+    with open(EXCEPTIONS_FILE, encoding="utf-8") as _file:
+        KEEP_JOINED = {int(key) for key in json.load(_file).get("keepJoined", {})}
+except FileNotFoundError:
+    KEEP_JOINED = set()
 
 
 def gaps_in_route(summary_polyline, streams, activity_type):
