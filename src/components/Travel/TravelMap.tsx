@@ -854,6 +854,9 @@ const TravelMap = ({
     return fullRef.current ? { ...padding, left: 12 } : padding;
   }, [insets]);
 
+  // what the map is flying to, while it is: its window can change on the
+  // way (fitPadding)
+  const flying = useRef<{ points: LatLon[]; maxZoom: number } | null>(null);
   const show = useCallback(
     (points: LatLon[], maxZoom: number) =>
       withMap((map) => {
@@ -873,8 +876,18 @@ const TravelMap = ({
           bearing: 0,
           pitch: 0,
         };
-        if (reducedMotion()) map.jumpTo(to);
-        else map.flyTo({ ...to, duration: 1000 });
+        if (reducedMotion()) {
+          map.jumpTo(to);
+          return;
+        }
+        const flight = { points, maxZoom };
+        flying.current = flight;
+        map.flyTo({ ...to, duration: 1000 });
+        // after flyTo, which ends the flight before it: there or stopped
+        // on the way, by a drag or by another move
+        map.once('moveend', () => {
+          if (flying.current === flight) flying.current = null;
+        });
       }),
     [withMap, cover]
   );
@@ -943,7 +956,9 @@ const TravelMap = ({
   // takes it away: the middle of the view goes with the part of the map
   // that shows. Only then: a phone's address bar folding away as the page
   // scrolls is a resize too, and a move here would stop the flight to a
-  // journey just picked.
+  // journey just picked. On a flight the map goes on to where it was
+  // going, as that now fits: moving the middle alone would end the flight
+  // where it is.
   const fitPadding = useCallback(
     () =>
       withMap((map) => {
@@ -956,9 +971,11 @@ const TravelMap = ({
           at.left === to.left
         )
           return;
-        map.easeTo({ padding: to, duration: 0 });
+        const flight = flying.current;
+        if (flight) show(flight.points, flight.maxZoom);
+        else map.easeTo({ padding: to, duration: 0 });
       }),
-    [withMap, cover]
+    [withMap, cover, show]
   );
   useEffect(() => {
     window.addEventListener('resize', fitPadding);

@@ -3,6 +3,7 @@ import type { Expression, Style } from 'mapbox-gl';
 import { Layer, Source, useMap } from 'react-map-gl';
 import tiles from '@/static/boundaries/tiles.json';
 import { fetchStyle, styleFor } from './basemap';
+import { holdCoarserTiles } from './coarserTiles';
 
 // China, its provinces and cities, and every country's border, from
 // OpenStreetMap as vector tiles (scripts/boundaries/, served by
@@ -61,6 +62,8 @@ const linesFrom = (style: Style): Lines | null => {
   const at = layers.findIndex((l) => l.id === 'boundary_country_inner');
   return { province, outline, inner, before: layers[at + 1]?.id };
 };
+
+const SOURCE = 'china-boundaries';
 
 const zooms = ({ minzoom, maxzoom }: LineStyle, least = 0) => ({
   minzoom: Math.max(least, minzoom ?? 0),
@@ -134,6 +137,28 @@ export default function ChinaBoundaries({
       stale = true;
     };
   }, [theme]);
+  // what is lit stays lit while the camera moves: the tiles coming into
+  // view are drawn from coarser ones until they have loaded. Those are
+  // asked for once the map has first drawn, so it opens no later for them.
+  useEffect(() => {
+    const m = map?.getMap();
+    if (!m) return;
+    let drawn = false;
+    const hold = () => {
+      if (drawn) holdCoarserTiles(m, SOURCE);
+    };
+    const first = () => {
+      drawn = true;
+      hold();
+    };
+    if (m.loaded()) first();
+    else m.once('idle', first);
+    m.on('sourcedata', hold);
+    return () => {
+      m.off('idle', first);
+      m.off('sourcedata', hold);
+    };
+  }, [map]);
   // just above the basemap's border lines, once its style is up
   const before =
     styleLoads && lines?.before && map?.getMap().getLayer(lines.before)
@@ -177,7 +202,7 @@ export default function ChinaBoundaries({
 
   return (
     <Source
-      id="china-boundaries"
+      id={SOURCE}
       type="vector"
       tiles={[tiles.tiles]}
       maxzoom={tiles.maxzoom}
