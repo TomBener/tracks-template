@@ -167,7 +167,7 @@ const SummaryPage = () => {
         />
       ),
     },
-    ...(all
+    ...(all && countries.length > 1
       ? [{ label: t('国家', 'Countries'), value: `${countries.length}` }]
       : []),
   ];

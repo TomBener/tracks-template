@@ -11,6 +11,7 @@ import { formatDistance, mainShare, type PlaceTotals } from '@/utils/stats';
  * prefecture (a municipality, 上海市, is one); abroad, the travel page's
  * place by its English name, a town or a sight as often as a city
  * (startCity.ts), so the count reads 地点, not 城市.
+ * The countries are counted from two on: one country says nothing.
  * As with the sports, the cities with little of the distance wait behind
  * one button (mainShare); the city picked always shows.
  */
@@ -30,7 +31,9 @@ const Places = ({
     rest.length > 0 && !open && !rest.some(([name]) => name === city);
   const shown = folded ? main : ranked;
   const counts = [
-    { label: t('国家', 'Countries'), value: countries.length },
+    ...(countries.length > 1
+      ? [{ label: t('国家', 'Countries'), value: countries.length }]
+      : []),
     { label: t('省/州', 'Provinces/states'), value: provinces.length },
     { label: t('地点', 'Places'), value: ranked.length },
   ];

@@ -193,7 +193,10 @@ const TravelSummaryPage = () => {
     { label: t('旅程', 'Journeys'), value: sums.journeys },
     { label: t('行程', 'Legs'), value: sums.legs },
     { label: t('旅程天数', 'Days on journeys'), value: days.size },
-    { label: t('国家', 'Countries'), value: sums.countries.length },
+    // counted from two on: one country says nothing
+    ...(sums.countries.length > 1
+      ? [{ label: t('国家', 'Countries'), value: sums.countries.length }]
+      : []),
     { label: t('地点', 'Places'), value: sums.places },
   ];
 

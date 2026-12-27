@@ -12,8 +12,9 @@ const capitalize = (text: string) =>
 
 /**
  * The headline of the panel, as on the map page: how far the journeys
- * shown went, and the four numbers that round it out, which run to their
- * new values when the year or the mode changes.
+ * shown went, and the numbers that round it out, which run to their new
+ * values when the year or the mode changes. The countries are counted and
+ * named from two on: one country, as in a year spent at home, says nothing.
  */
 const TravelOverview = ({
   totals,
@@ -35,10 +36,13 @@ const TravelOverview = ({
         ? `${years[years.length - 1]} – ${years[0]}`
         : ''
       : t(`${year} 年`, String(year));
+  const abroad = totals.countries.length > 1;
   const kpis = [
     { label: t('旅程', 'Journeys'), value: totals.journeys },
     { label: t('行程', 'Legs'), value: totals.legs },
-    { label: t('国家', 'Countries'), value: totals.countries.length },
+    ...(abroad
+      ? [{ label: t('国家', 'Countries'), value: totals.countries.length }]
+      : []),
     { label: t('地点', 'Places'), value: totals.places },
   ];
 
@@ -72,9 +76,11 @@ const TravelOverview = ({
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-xs leading-relaxed text-muted">
-        {totals.countries.map(countryName).join(IS_CHINESE ? '、' : ', ')}
-      </p>
+      {abroad && (
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          {totals.countries.map(countryName).join(IS_CHINESE ? '、' : ', ')}
+        </p>
+      )}
     </section>
   );
 };
