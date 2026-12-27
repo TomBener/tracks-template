@@ -845,8 +845,11 @@ describe('src/static/travel/*.csv', () => {
   // or walk before it ended to a vehicle joins those two as well (a walk to
   // the hotel one day, a short one from it to the metro the next). An
   // e-bike's leg is a vehicle's, not a ride's: never measured,
-  // though drawn along its record when it has one.
-  it('leaves out the rides and walks under 3 km, but not one that joins a vehicle to what came before', () => {
+  // though drawn along its record when it has one. This only catches one
+  // put in by mistake: the shorter ones chosen to be kept (a bus to a
+  // viewpoint, a short round there, the bus on) are listed under "short"
+  // in src/static/exceptions.json, written as the unrecorded ones are.
+  it('leaves out the rides and walks under 3 km, but not one that joins a vehicle to what came before, nor the listed ones', () => {
     const { data } = routed;
     const metres = new Map(
       (
@@ -868,6 +871,7 @@ describe('src/static/travel/*.csv', () => {
     // a ride or walk drawn along its record: the next leg starts at its end
     const tracked = (i: number | undefined) =>
       i !== undefined && own(i) && data.legs[i].activity !== undefined;
+    const short: string[] = [];
     for (const j of data.journeys)
       j.legs.forEach((i, k) => {
         const leg = data.legs[i];
@@ -883,36 +887,51 @@ describe('src/static/travel/*.csv', () => {
           uses.get(leg.activity) === 1
             ? metres.get(leg.activity)! / 1000
             : leg.km;
-        expect(km, `${leg.date} ${leg.from}`).toBeGreaterThanOrEqual(3);
+        if (km < 3) short.push(`${leg.date} ${leg.from} → ${leg.to}`);
       });
+    expect(short).toEqual(exceptions.short);
   });
   // a city is one point, where every train, flight and bus from another
   // city goes; another point in it, named after it (新南门 for 成都), is only
-  // where a hop within the place starts or ends: a ride or walk (its route's
-  // end, to meet the lines there, or, with no record, the place it went from
-  // or to), or a ferry or bus between two points of the one place (a town's
-  // station across the lake)
-  it('gives a city one point, and others only where a hop within it starts or ends', () => {
+  // where a hop within the place starts or ends on that journey: a ride or
+  // walk (its route's end, to meet the lines there, or, with no record, the
+  // place it went from or to), or a ferry or bus between two points of the
+  // one place (a town's station across the lake). A stay far from the centre
+  // is no reason for one: the train there still goes to the city's point.
+  // This only catches one put in by mistake: the points chosen to stand
+  // apart with no hop (a shop in a small town on the way out, a hall in the
+  // same town on the way back) are listed by id under "apart" in
+  // src/static/exceptions.json.
+  it('gives a city one point, and others only where a hop within it starts or ends on that journey, but for the listed ones', () => {
     const { data } = routed;
     const name = (id: string) => data.places[id].name;
-    const ends = new Set(
-      data.legs
-        .filter(
-          (leg) =>
-            leg.mode === '骑行' ||
-            leg.mode === '步行' ||
-            name(leg.from) === name(leg.to)
-        )
-        .flatMap((leg) => [leg.from, leg.to])
-    );
-    const points = new Map<string, string[]>();
-    for (const [id, place] of Object.entries(data.places))
-      points.set(place.name, [...(points.get(place.name) ?? []), id]);
-    for (const [name, ids] of points)
-      expect(
-        ids.filter((id) => !ends.has(id)).length,
-        `${name}: ${ids.join('、')}`
-      ).toBeLessThanOrEqual(1);
+    const points = new Map<string, number>();
+    for (const place of Object.values(data.places))
+      points.set(place.name, (points.get(place.name) ?? 0) + 1);
+    // the city's own point is the one it is named by (成都, or 汤口 for
+    // 汤口（黄山）); any other of that name was added to it
+    const added = (id: string) =>
+      points.get(name(id))! > 1 &&
+      id !== name(id) &&
+      id !== name(id).replace(/（.*）$/, '');
+    const apart = new Set<string>();
+    for (const j of data.journeys) {
+      const legs = j.legs.map((i) => data.legs[i]);
+      const ends = new Set(
+        legs
+          .filter(
+            (leg) =>
+              leg.mode === '骑行' ||
+              leg.mode === '步行' ||
+              name(leg.from) === name(leg.to)
+          )
+          .flatMap((leg) => [leg.from, leg.to])
+      );
+      for (const leg of legs)
+        for (const id of [leg.from, leg.to])
+          if (added(id) && !ends.has(id)) apart.add(id);
+    }
+    expect([...apart].sort()).toEqual(exceptions.apart);
   });
   // what is a journey is a matter of what the trip was for, not of the map
   // (a ride to a town of the same city may be one): this only catches one

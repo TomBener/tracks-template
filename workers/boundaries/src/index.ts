@@ -55,6 +55,14 @@ const archiveOf = (env: Env, file: string) => {
 const TILE =
   /^\/(kept\/)?(\d{4}-\d{2}-\d{2}-[0-9a-f]{8})\/(\d{1,2})\/(\d+)\/(\d+)\.pbf$/;
 const CORS = { 'Access-Control-Allow-Origin': '*' };
+// What the cache's entries are filed under. A build deleted from R2 is
+// still served from the cache, where its tiles stay for up to their year.
+// To take one off line at once (its version got out, and the tiles tell
+// which countries are lit): put the file in R2 under another version, move
+// the site onto it (tiles.json), delete the old file, then raise this and
+// deploy. The cache has nothing under the new name, so the old version is
+// gone and the others start cold.
+const SHELF = 'shelf-2';
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -74,7 +82,7 @@ export default {
       return new Response('Not found', { status: 404, headers: CORS });
 
     const cache = caches.default;
-    const key = new Request(`${url.origin}${url.pathname}`);
+    const key = new Request(`${url.origin}/${SHELF}${url.pathname}`);
     const cached = await cache.match(key);
     if (cached) return cached;
 

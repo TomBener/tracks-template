@@ -66,17 +66,21 @@ const report = 'src/static/boundaries/report.json';
 const built = JSON.parse(readFileSync(at(report), 'utf8'));
 built.world.countries = [];
 write(report, `${JSON.stringify(built, null, 1)}\n`);
+// the tiles' address is their domain and their version: neither stays (of
+// the version only the data's date, which units.json has too)
 const tiles = 'src/static/boundaries/tiles.json';
 write(
   tiles,
-  readFileSync(at(tiles), 'utf8').replace(
-    /"tiles": "https:\/\/[^/"]+\/(?:kept\/)?/,
-    '"tiles": "https://boundaries.example.com/'
-  )
+  readFileSync(at(tiles), 'utf8')
+    .replace(
+      /"tiles": "https:\/\/[^/"]+\/(?:kept\/)?/,
+      '"tiles": "https://boundaries.example.com/'
+    )
+    .replace(/(\d{4}-\d{2}-\d{2})-[0-9a-f]{8}/g, '$1-00000000')
 );
 write(
   'src/static/exceptions.json',
-  `${JSON.stringify({ unrecorded: [], near: [], keepJoined: {} }, null, 2)}\n`
+  `${JSON.stringify({ unrecorded: [], near: [], short: [], apart: [], keepJoined: {} }, null, 2)}\n`
 );
 
 console.log('the demo data is gone: the site is empty');
