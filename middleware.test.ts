@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readdirSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import middleware from './middleware';
 
@@ -92,6 +94,61 @@ describe('a public site', () => {
     vi.stubEnv('SITE_PUBLIC', '');
     vi.stubEnv('SITE_PASSWORD', '');
     expect((await get('/'))?.status).toBe(503);
+  });
+});
+
+describe('what is open to everyone', () => {
+  // public/ but the activities' samples
+  const open = [
+    '/robots.txt',
+    ...readdirSync(new URL('./public/images', import.meta.url)).map(
+      (name) => `/images/${name}`
+    ),
+  ];
+
+  it("is robots.txt and the password page's icons", async () => {
+    expect(open.length).toBeGreaterThan(1);
+    for (const path of open) expect(await get(path)).toBeUndefined();
+    expect(await get('/images/favicon.svg?v=2')).toBeUndefined();
+  });
+
+  // none of these is a file, so Vercel would answer each with the site's
+  // first page, which names the data files
+  it('is no address that only starts like them', async () => {
+    for (const path of [
+      '/images',
+      '/images/',
+      '/imagesx',
+      '/images/none.png',
+      '/images/favicon.svgx',
+      '/images/favicon.svg/',
+      '/images/favicon.svg/x',
+      '/Images/favicon.svg',
+      '/images%2Ffavicon.svg',
+      '/images/%66avicon.svg',
+      '/robots.txtx',
+      '/robotsXtxt',
+      '/robots.txt/',
+      '/_vercel',
+      '/_vercelx',
+      '/_vercel/x',
+      '/_vercel/insights/script.js',
+    ]) {
+      expect((await get(path))?.status).toBe(401);
+    }
+  });
+
+  it("is none of the site's data", async () => {
+    for (const path of [
+      '/',
+      '/streams/12345.json',
+      '/assets/index-abc12345.js',
+      '/assets/routes-2025-abc12345.json',
+      '/images/../streams/12345.json',
+      '/images/..%2Fstreams/12345.json',
+    ]) {
+      expect((await get(path))?.status).toBe(401);
+    }
   });
 });
 

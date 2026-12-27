@@ -24,11 +24,20 @@
 // SITE_PUBLIC=1 instead: then nothing is asked, and there are no links.
 // Without that and without a password, nothing is served.
 
-export const config = {
-  // the password page's icons and robots.txt stay public, and so does
-  // Vercel's own /_vercel (analytics)
-  matcher: ['/((?!_vercel|images|robots.txt).*)'],
-};
+// What anyone may have without signing in: robots.txt and the password
+// page's icons, each by its whole address. There is no matcher, so every
+// address comes through here, and one that only starts like these
+// (/imagesx, /images/none.png) is kept out with the rest: it is no file,
+// and Vercel answers what is no file with the site's first page
+// (vercel.json), which names the data files. Vercel's own /_vercel
+// (analytics) needs no place in the list: the pages that send to it are
+// the signed-in visitors', whose cookie goes along.
+const OPEN = new Set([
+  '/robots.txt',
+  '/images/favicon.svg',
+  '/images/favicon.png',
+  '/images/apple-touch-icon.png',
+]);
 
 // __Host-: the browser takes the cookie only from this host, over HTTPS,
 // for the whole site, so no other subdomain can set or replace it
@@ -428,6 +437,7 @@ export default async function middleware(request: Request) {
   // a site meant to be seen by everyone: nothing to ask, nothing to sign
   if (process.env.SITE_PUBLIC === '1') return;
   const url = new URL(request.url);
+  if (OPEN.has(url.pathname)) return;
   const password = process.env.SITE_PASSWORD;
   // without a password set, serve nothing rather than everything
   if (!password) {
