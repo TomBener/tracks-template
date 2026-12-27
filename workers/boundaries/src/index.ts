@@ -14,7 +14,13 @@
 // site on the same Worker (a demo with other countries lit), at
 //
 //   https://boundaries.example.com/kept/<version>/<z>/<x>/<y>.pbf
-import { Compression, PMTiles, type RangeResponse, type Source } from 'pmtiles';
+import {
+  Compression,
+  PMTiles,
+  ResolvedValueCache,
+  type RangeResponse,
+  type Source,
+} from 'pmtiles';
 
 interface Env {
   BUCKET: R2Bucket;
@@ -40,21 +46,28 @@ class R2Source implements Source {
   }
 }
 
-// the archives this isolate has opened, with their headers and directories
-// cached by PMTiles
-const archives = new Map<string, PMTiles>();
-const archiveOf = (env: Env, file: string) => {
-  let archive = archives.get(file);
-  if (!archive) {
-    archive = new PMTiles(new R2Source(env.BUCKET, file));
-    archives.set(file, archive);
-  }
-  return archive;
-};
+// The headers and directories this isolate has read, of every archive: what
+// has arrived, not the promise of it. PMTiles' own default keeps the
+// promise of a read for the next request to wait on, and here a read
+// belongs to the request that began it: when that request was dropped
+// half-way (the map had moved on), the promise never settled, and every
+// later tile under that directory failed (error 1101) for as long as the
+// isolate lived.
+const DIRECTORIES = new ResolvedValueCache(100);
+const archiveOf = (env: Env, file: string) =>
+  new PMTiles(new R2Source(env.BUCKET, file), DIRECTORIES);
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+// what goes wrong on the way to a tile is answered, not thrown: the browser
+// gets a status it may read (the runtime's own error page has no CORS
+// header), and nothing of it is kept
+const failed = (status: number, text: string) =>
+  new Response(text, {
+    status,
+    headers: { ...CORS, 'Cache-Control': 'no-store' },
+  });
 
 const TILE =
   /^\/(kept\/)?(\d{4}-\d{2}-\d{2}-[0-9a-f]{8})\/(\d{1,2})\/(\d+)\/(\d+)\.pbf$/;
-const CORS = { 'Access-Control-Allow-Origin': '*' };
 // What the cache's entries are filed under. A build deleted from R2 is
 // still served from the cache, where its tiles stay for up to their year.
 // To take one off line at once (its version got out, and the tiles tell
@@ -93,16 +106,21 @@ export default {
     try {
       header = await archive.getHeader();
     } catch {
-      // no such version (yet): don't keep the failure
-      archives.delete(file);
-      return new Response('No such version', { status: 404, headers: CORS });
+      // no such version (yet)
+      return failed(404, 'No such version');
     }
     const headers = new Headers({
       ...CORS,
       'Content-Type': 'application/x-protobuf',
       'Cache-Control': 'public, max-age=31536000, immutable',
     });
-    const tile = await archive.getZxy(Number(z), Number(x), Number(y));
+    let tile;
+    try {
+      tile = await archive.getZxy(Number(z), Number(x), Number(y));
+    } catch (error) {
+      console.error(`${url.pathname}: ${String(error)}`);
+      return failed(503, 'The tile could not be read');
+    }
     let response: Response;
     if (!tile) {
       // nothing of China's in this tile
